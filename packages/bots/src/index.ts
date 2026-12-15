@@ -1,0 +1,21 @@
+import type { Action, PlayerView } from '@blot/engine';
+import { chooseCall } from './bidding';
+import { chooseCard } from './play';
+import { DEFAULT_RULES, type CloneRules } from './rules';
+
+export * from './rules';
+export { chooseCall } from './bidding';
+export { chooseCard } from './play';
+
+/**
+ * Ход бота по тому, что видит игрок на этом месте. В торге контр и реконтр бот
+ * обдумывает только в свой ход. null — сейчас боту делать нечего.
+ */
+export function chooseAction(view: PlayerView, rules: CloneRules = DEFAULT_RULES): Action | null {
+  if (view.phase === 'bidding') return chooseCall(view, rules);
+  if (view.phase === 'playing' && view.turn === view.seat) {
+    const card = chooseCard(view, rules);
+    return card ? { type: 'play', seat: view.seat, card } : null;
+  }
+  return null;
+}

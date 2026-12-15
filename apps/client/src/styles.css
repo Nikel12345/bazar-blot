@@ -1,0 +1,1483 @@
+:root {
+  --gold: #f2c14e;
+  --gold-line: rgba(214, 176, 104, 0.5);
+  --gold-soft: rgba(214, 176, 104, 0.3);
+  --ivory: #f6ead0;
+  --ink: #23170e;
+  --red: #c0262d;
+  --we: #7cc8ff;
+  --they: #ff9e80;
+  --glass: linear-gradient(180deg, rgba(40, 27, 18, 0.9), rgba(20, 13, 9, 0.92));
+  --serif: Georgia, 'Times New Roman', serif;
+
+  /* Мелкое зерно для сукна и стен (рисуется SVG-фильтром, без картинок). */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+
+  /* Размеры подстраиваются под экран: телефон, планшет, ПК. */
+  --card-w: clamp(50px, min(19vw, 10.5vh), 108px);
+  --trick-w: clamp(44px, min(16vw, 9vh), 100px);
+  --back-w: clamp(14px, min(4.6vw, 3.2vh), 28px);
+  --avatar: clamp(38px, min(11.5vw, 6.2vh), 64px);
+
+  /* Рамка игры: отступ от краёв экрана и скругление. */
+  --frame-gap: clamp(6px, calc(4vmin - 8px), 40px);
+  --frame-radius: clamp(14px, 2vmin, 20px);
+
+  /* Сукно: крупные пятна ворса и мелкое зерно (серый шум, накладывается мягким светом). */
+  --felt-mottle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='512' height='512'%3E%3Cfilter id='m' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.008' numOctaves='4' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='.55 0 0 0 .225 .55 0 0 0 .225 .55 0 0 0 .225 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E");
+  --felt-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='.55 0 0 0 .225 .55 0 0 0 .225 .55 0 0 0 .225 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--ivory);
+  -webkit-tap-highlight-color: transparent;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+/* Комната — картинка на весь экран. */
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  background: #140c08 url('./assets/room.jpg') center / cover no-repeat;
+}
+
+#root {
+  display: flex;
+  justify-content: center;
+  height: 100dvh;
+  padding:
+    calc(env(safe-area-inset-top) + var(--frame-gap))
+    calc(env(safe-area-inset-right) + var(--frame-gap))
+    calc(env(safe-area-inset-bottom) + var(--frame-gap))
+    calc(env(safe-area-inset-left) + var(--frame-gap));
+}
+
+button {
+  font: inherit;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* ---------- Рамка игры ---------- */
+
+/* Внутри рамки — та же комната, размытая и затемнённая градиентом книзу; по краю тонкая рамка. */
+.app {
+  position: relative;
+  width: 100%;
+  max-width: 1180px;
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  container-type: inline-size;
+  border: 1px solid rgba(236, 204, 160, 0.34);
+  border-radius: var(--frame-radius);
+  background:
+    radial-gradient(ellipse 80% 45% at 50% 0%, rgba(255, 186, 120, 0.08), transparent 70%),
+    linear-gradient(180deg, rgba(34, 18, 16, 0.5) 0%, rgba(24, 13, 11, 0.62) 45%, rgba(12, 7, 6, 0.8) 100%);
+  -webkit-backdrop-filter: blur(16px) saturate(1.15);
+  backdrop-filter: blur(16px) saturate(1.15);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.35),
+    0 24px 60px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 235, 200, 0.12);
+}
+
+.topbar {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 2px 10px;
+}
+
+.scoreboard {
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--gold-line);
+  border-radius: 12px;
+  background: var(--glass);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 235, 200, 0.12);
+}
+
+.score-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 58px;
+  padding: 3px 14px 4px;
+}
+
+.score-col + .score-col {
+  border-left: 1px solid var(--gold-soft);
+}
+
+.score-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.score-value {
+  font-family: var(--serif);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.05;
+}
+
+.score-col.we .score-value,
+.we {
+  color: var(--we);
+}
+
+.score-col.they .score-value,
+.they {
+  color: var(--they);
+}
+
+.meta {
+  justify-self: end;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 11px;
+  line-height: 1.35;
+  opacity: 0.7;
+}
+
+.icon-btn {
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--gold-line);
+  border-radius: 50%;
+  background: var(--glass);
+  color: var(--ivory);
+  font-size: 19px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+}
+
+.icon-btn:active {
+  scale: 0.95;
+}
+
+/* Всегда одна строка постоянной высоты: если текст не влез, он обрезается многоточием. */
+.infobar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 3px 8px 0;
+  overflow: hidden;
+  font-size: 12.5px;
+}
+
+.pill {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: 3px 9px;
+  border: 1px solid var(--gold-soft);
+  border-radius: 999px;
+  background: rgba(20, 13, 9, 0.62);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  backdrop-filter: blur(4px);
+}
+
+.pill.fixed {
+  flex-shrink: 0;
+}
+
+/* ---------- Стол ---------- */
+
+.table {
+  position: relative;
+  min-height: 0;
+  margin: 0 4px;
+}
+
+/* Борт: полированное красное дерево. Волокна идут кольцами по овалу, сверху блик лампы. */
+.rail {
+  position: absolute;
+  inset: calc(var(--avatar) * 0.5) 4px calc(var(--avatar) * 0.72);
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse 60% 38% at 50% 0%, rgba(255, 212, 168, 0.3), transparent 70%),
+    radial-gradient(ellipse 70% 35% at 50% 100%, rgba(0, 0, 0, 0.32), transparent 70%),
+    repeating-radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, 0.16) 0 1px, transparent 1px 5px, rgba(255, 196, 150, 0.06) 5px 6px, transparent 6px 9px),
+    repeating-radial-gradient(ellipse at 50% 50%, transparent 0 13px, rgba(0, 0, 0, 0.12) 13px 15px, transparent 15px 23px),
+    var(--grain),
+    linear-gradient(180deg, #66321b 0%, #4c2312 42%, #2e1409 100%);
+  box-shadow:
+    0 26px 46px rgba(0, 0, 0, 0.62),
+    0 6px 14px rgba(0, 0, 0, 0.5),
+    inset 0 0 0 1px rgba(24, 9, 3, 0.85),
+    inset 0 2px 0 1px rgba(255, 206, 160, 0.32),
+    inset 0 -4px 8px rgba(0, 0, 0, 0.5);
+}
+
+/*
+ * Сукно: тёмно-зелёный ворс с крупными пятнами и мелким зерном, свет лампы сверху,
+ * тень от борта. Снаружи — тёмный паз и светлый кант внутреннего края борта.
+ */
+.felt {
+  position: absolute;
+  inset: clamp(12px, 3.4vmin, 26px);
+  overflow: hidden;
+  border-radius: 50%;
+  background-color: #1b3a25;
+  background-image:
+    var(--felt-mottle),
+    var(--felt-grain),
+    radial-gradient(ellipse 72% 62% at 50% 40%, #2a5034 0%, #22452e 38%, #183623 68%, #0e2316 100%);
+  background-size: 512px 512px, 160px 160px, 100% 100%;
+  background-blend-mode: soft-light, soft-light, normal;
+  box-shadow:
+    0 0 0 2px rgba(22, 9, 3, 0.85),
+    0 0 0 3.5px rgba(196, 128, 84, 0.42),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.5),
+    inset 0 9px 20px rgba(0, 0, 0, 0.55),
+    inset 0 0 60px rgba(0, 0, 0, 0.42);
+}
+
+.felt::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(ellipse 55% 42% at 50% 30%, rgba(255, 232, 186, 0.09), transparent 70%);
+}
+
+/* Эмблема, напечатанная на сукне. */
+.emblem {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: rgba(214, 240, 220, 0.1);
+  font-family: var(--serif);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.emblem .word {
+  margin-right: -0.35em;
+  font-size: clamp(22px, 7vmin, 44px);
+  font-weight: 700;
+  letter-spacing: 0.35em;
+}
+
+.emblem .suits {
+  margin-right: -0.5em;
+  font-size: clamp(13px, 3.6vmin, 22px);
+  letter-spacing: 0.5em;
+}
+
+/* ---------- Места игроков ---------- */
+
+.seat {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.seat.top {
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+}
+
+.seat.left {
+  top: 50%;
+  left: 0;
+  translate: 0 -50%;
+}
+
+.seat.right {
+  top: 50%;
+  right: 0;
+  translate: 0 -50%;
+}
+
+.seat.bottom {
+  bottom: 2px;
+  left: 50%;
+  translate: -50% 0;
+}
+
+.avatar-wrap {
+  position: relative;
+}
+
+.avatar {
+  --ring: var(--they);
+  display: grid;
+  place-items: center;
+  width: var(--avatar);
+  height: var(--avatar);
+  border: 3px solid var(--ring);
+  border-radius: 50%;
+  color: #fff8ea;
+  font-family: var(--serif);
+  font-size: calc(var(--avatar) * 0.46);
+  font-weight: 700;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55), inset 0 2px 3px rgba(255, 255, 255, 0.25), inset 0 -3px 6px rgba(0, 0, 0, 0.35);
+  transition: border-color 0.25s;
+}
+
+.avatar.team-we {
+  --ring: var(--we);
+}
+
+.avatar.seat-0 {
+  overflow: hidden;
+  background: linear-gradient(140deg, #f3e6c6, #b99c63);
+}
+
+.avatar.seat-0 svg {
+  width: 78%;
+  height: 78%;
+  margin-top: 14%;
+  fill: #4a3523;
+}
+
+.avatar.seat-1 {
+  background: linear-gradient(140deg, #d26d4f, #7c2c1d);
+}
+
+.avatar.seat-2 {
+  background: linear-gradient(140deg, #4d9fcf, #1c4f6e);
+}
+
+.avatar.seat-3 {
+  background: linear-gradient(140deg, #b480cf, #5b2f73);
+}
+
+.avatar.active {
+  border-color: var(--gold);
+  animation: turn-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes turn-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px rgba(242, 193, 78, 0.35), 0 0 10px rgba(242, 193, 78, 0.45), 0 4px 10px rgba(0, 0, 0, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(242, 193, 78, 0.22), 0 0 26px rgba(242, 193, 78, 0.95), 0 4px 10px rgba(0, 0, 0, 0.55);
+  }
+}
+
+.dealer-chip {
+  position: absolute;
+  top: -3px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff5d6, #e0b552 60%, #a87a22);
+  color: #3a2608;
+  font-size: 11px;
+  font-weight: 900;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+.plate {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 64px;
+  margin-top: -9px;
+  padding: 3px 10px;
+  border: 1px solid var(--gold-line);
+  border-radius: 9px;
+  background: linear-gradient(180deg, #3d2b1f, #211710);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 235, 200, 0.12);
+  line-height: 1.12;
+  transition: border-color 0.25s;
+}
+
+.plate.active {
+  border-color: var(--gold);
+}
+
+.plate-name {
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.plate-role {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+
+.plate.team-we .plate-role {
+  color: var(--we);
+}
+
+.plate.team-they .plate-role {
+  color: var(--they);
+}
+
+/* Рубашки карт соперников и партнёра. Место всегда под 8 карт, чтобы места игроков не сдвигались. */
+.backs {
+  display: flex;
+  margin-top: 6px;
+}
+
+.backs.row {
+  justify-content: center;
+  height: calc(var(--back-w) * 1.42);
+}
+
+.backs.col {
+  height: calc(var(--back-w) * 1.42 * (1 + 7 * 0.2));
+}
+
+.backs.row .card-back {
+  rotate: calc((var(--i) - (var(--n) - 1) / 2) * 6deg);
+  transform-origin: 50% 140%;
+}
+
+.backs.row .card-back + .card-back {
+  margin-left: calc(var(--back-w) * -0.62);
+}
+
+.backs.col {
+  flex-direction: column;
+}
+
+.backs.col .card-back + .card-back {
+  margin-top: calc(var(--back-w) * 1.42 * -0.8);
+}
+
+.card-back {
+  width: var(--back-w);
+  height: calc(var(--back-w) * 1.42);
+  border: 2px solid #f4ecda;
+  border-radius: 3px;
+  background:
+    repeating-linear-gradient(45deg, rgba(240, 205, 130, 0.42) 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(-45deg, rgba(240, 205, 130, 0.42) 0 1px, transparent 1px 5px),
+    linear-gradient(135deg, #8a2430, #4e1018);
+  box-shadow: inset 0 0 0 1px rgba(78, 16, 24, 0.9), 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+
+/* Реплики игроков. */
+.bubble {
+  position: absolute;
+  z-index: 6;
+  padding: 4px 11px;
+  border: 1px solid rgba(160, 120, 50, 0.45);
+  border-radius: 12px;
+  background: #fbf5e6;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+  animation: pop 0.18s ease-out;
+}
+
+.bubble.alert {
+  background: linear-gradient(180deg, #ffe08a, #e8b84a);
+}
+
+.bubble.muted {
+  background: rgba(251, 245, 230, 0.82);
+  color: #6b5a48;
+}
+
+.seat.top .bubble {
+  top: calc(var(--avatar) / 2);
+  left: 100%;
+  translate: 0 -50%;
+  margin-left: 8px;
+}
+
+.seat.left .bubble {
+  top: calc(var(--avatar) / 2);
+  left: 100%;
+  translate: 0 -50%;
+  margin-left: 6px;
+}
+
+.seat.right .bubble {
+  top: calc(var(--avatar) / 2);
+  right: 100%;
+  translate: 0 -50%;
+  margin-right: 6px;
+}
+
+.seat.bottom .bubble {
+  bottom: 100%;
+  margin-bottom: 6px;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    scale: 0.7;
+  }
+}
+
+/* На узком экране реплики соперников — над аватаром: центр стола занят торгом и взяткой. */
+@media (max-width: 600px) {
+  .seat.left .bubble,
+  .seat.right .bubble {
+    top: auto;
+    bottom: 100%;
+    translate: none;
+    margin: 0 0 5px;
+  }
+
+  .seat.left .bubble {
+    left: 0;
+  }
+
+  .seat.right .bubble {
+    right: 0;
+  }
+}
+
+/* ---------- Центр: взятка ---------- */
+
+.center {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.trick-wrap {
+  position: relative;
+}
+
+.trick {
+  position: relative;
+  width: calc(var(--trick-w) * 3.3);
+  height: calc(var(--trick-w) * 1.42 * 2.25);
+}
+
+.slot {
+  position: absolute;
+}
+
+.slot.bottom {
+  bottom: 0;
+  left: 50%;
+  translate: -50% 0;
+}
+
+.slot.top {
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+}
+
+.slot.left {
+  top: 50%;
+  left: 0;
+  translate: 0 -50%;
+}
+
+.slot.right {
+  top: 50%;
+  right: 0;
+  translate: 0 -50%;
+}
+
+.slot .card {
+  --w: var(--trick-w);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(120, 90, 40, 0.18);
+}
+
+.slot.bottom .card {
+  animation: enter-bottom 0.22s ease-out;
+}
+
+.slot.top .card {
+  animation: enter-top 0.22s ease-out;
+}
+
+.slot.left .card {
+  animation: enter-left 0.22s ease-out;
+}
+
+.slot.right .card {
+  animation: enter-right 0.22s ease-out;
+}
+
+@keyframes enter-bottom {
+  from {
+    opacity: 0;
+    transform: translateY(70%);
+  }
+}
+
+@keyframes enter-top {
+  from {
+    opacity: 0;
+    transform: translateY(-70%);
+  }
+}
+
+@keyframes enter-left {
+  from {
+    opacity: 0;
+    transform: translateX(-70%);
+  }
+}
+
+@keyframes enter-right {
+  from {
+    opacity: 0;
+    transform: translateX(70%);
+  }
+}
+
+.slot.won .card {
+  box-shadow: 0 0 0 3px var(--gold), 0 0 18px rgba(242, 193, 78, 0.6), 0 6px 16px rgba(0, 0, 0, 0.5);
+}
+
+.trick.collect .card {
+  opacity: 0;
+  transition: transform 0.33s ease-in, opacity 0.33s ease-in;
+}
+
+.trick.collect-bottom .card {
+  transform: translateY(220%) scale(0.6);
+}
+
+.trick.collect-top .card {
+  transform: translateY(-220%) scale(0.6);
+}
+
+.trick.collect-left .card {
+  transform: translateX(-260%) scale(0.6);
+}
+
+.trick.collect-right .card {
+  transform: translateX(260%) scale(0.6);
+}
+
+/* «Ваш ход»: пунктирное место, куда ляжет ваша карта. */
+.turn-spot {
+  display: grid;
+  place-content: center;
+  width: var(--trick-w);
+  height: calc(var(--trick-w) * 1.42);
+  border: 2px dashed rgba(242, 193, 78, 0.75);
+  border-radius: calc(var(--trick-w) * 0.1);
+  background: rgba(242, 193, 78, 0.08);
+  color: var(--gold);
+  font-size: clamp(11px, calc(var(--trick-w) * 0.2), 16px);
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+  white-space: pre-line;
+  animation: spot-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes spot-pulse {
+  50% {
+    border-color: rgba(242, 193, 78, 0.35);
+    background: rgba(242, 193, 78, 0.03);
+  }
+}
+
+/* Засчитанные комбинации — под взяткой. */
+.combos {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  z-index: 5;
+  translate: -50% 8px;
+  padding: 6px 14px;
+  border: 1px solid var(--gold-line);
+  border-radius: 12px;
+  background: var(--glass);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: center;
+  white-space: nowrap;
+  animation: pop 0.2s ease-out;
+}
+
+.combo-points {
+  color: var(--gold);
+  font-weight: 800;
+}
+
+/* ---------- Карта ---------- */
+
+.card {
+  --w: var(--card-w);
+  position: relative;
+  width: var(--w);
+  height: calc(var(--w) * 1.42);
+  overflow: hidden;
+  border-radius: calc(var(--w) * 0.1);
+  background: linear-gradient(160deg, #fffdf7 0%, #f3ecdc 100%);
+  color: #1d1d1d;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.42), inset 0 0 0 1px rgba(120, 90, 40, 0.18);
+}
+
+.card.red {
+  color: var(--red);
+}
+
+.card .corner {
+  position: absolute;
+  top: 5%;
+  left: 7%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-family: var(--serif);
+  font-weight: 700;
+  line-height: 0.95;
+}
+
+.card .rank {
+  font-size: calc(var(--w) * 0.3);
+  letter-spacing: -0.04em;
+}
+
+.card .suit {
+  font-size: calc(var(--w) * 0.26);
+}
+
+.card .pip {
+  position: absolute;
+  right: 8%;
+  bottom: 5%;
+  font-size: calc(var(--w) * 0.55);
+  line-height: 1;
+}
+
+/* ---------- Действия торга в центре стола ---------- */
+
+.table-actions {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 7;
+  translate: -50% -50%;
+  animation: pop 0.18s ease-out;
+}
+
+/* Компактная панель заявки: размеры в em, чтобы на ПК она была чуть крупнее. */
+.bid-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.42em;
+  width: 15.6em;
+  /* На узких телефонах — не шире промежутка между табличками соперников. */
+  width: min(15.6em, calc(100cqw - 172px));
+  padding: 0.6em 0.6em 0.65em;
+  border: 1px solid var(--gold-line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(44, 30, 20, 0.96), rgba(26, 17, 11, 0.97));
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 235, 200, 0.12);
+  font-size: clamp(13px, calc(1.6vmin + 6px), 16px);
+}
+
+.bid-caption {
+  overflow: hidden;
+  font-size: 0.9em;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.muted {
+  font-weight: 500;
+  opacity: 0.72;
+}
+
+.bid-values {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.3em;
+}
+
+.chip {
+  min-width: 0;
+  height: 2.3em;
+  padding: 0;
+  border: 1px solid rgba(214, 176, 104, 0.4);
+  border-radius: 8px;
+  background: linear-gradient(180deg, #3d2c20, #24180f);
+  color: #f3e3c0;
+  font-weight: 800;
+  box-shadow: 0 2px 0 #160e09;
+}
+
+/* Три колонки: слово «Капут» в переводах длиннее числа. */
+.chip.capot {
+  grid-column: span 3;
+}
+
+.chip.selected {
+  border-color: var(--gold);
+  background: linear-gradient(180deg, #ffe08a, #d9a640);
+  color: #2a1a08;
+  box-shadow: 0 0 12px rgba(242, 193, 78, 0.45), 0 2px 0 #8c6418;
+}
+
+.bid-strains {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.3em;
+  margin-top: 0.1em;
+}
+
+.strain {
+  height: 1.95em;
+  border: 0;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #fffdf6, #ebe1cb);
+  color: #1d1d1d;
+  font-size: 1.35em;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 3px 0 #a8946a, 0 5px 10px rgba(0, 0, 0, 0.4);
+}
+
+.strain.red {
+  color: var(--red);
+}
+
+.strain.nt {
+  height: 2.75em;
+  font-family: var(--serif);
+  font-size: 0.95em;
+}
+
+.bid-actions {
+  display: flex;
+  gap: 0.4em;
+  margin-top: 0.15em;
+}
+
+.bid-actions > button {
+  flex: 1;
+}
+
+.btn-pass {
+  height: 2.5em;
+  border: 1px solid rgba(214, 176, 104, 0.35);
+  border-radius: 10px;
+  background: linear-gradient(180deg, #5e4b3c, #3a2d23);
+  color: #f3e3c0;
+  font-size: 1em;
+  font-weight: 800;
+  box-shadow: 0 3px 0 #22180f, 0 5px 10px rgba(0, 0, 0, 0.4);
+}
+
+.btn-contra {
+  height: 2.5em;
+  padding: 0 1.2em;
+  border: 1px solid var(--gold);
+  border-radius: 10px;
+  background: linear-gradient(180deg, #d8433a, #8f1c17);
+  color: #fff4dc;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  box-shadow: 0 3px 0 #5a0f0c, 0 6px 14px rgba(0, 0, 0, 0.45);
+}
+
+.strain:active,
+.btn-pass:active,
+.btn-contra:active,
+.chip:active {
+  translate: 0 2px;
+}
+
+/*
+ * Рука веером: все карты стоят в одной точке по центру, каждая сдвинута на --gap от соседней,
+ * повёрнута на --tilt и опущена по параболе — получается дуга, как карты в руке.
+ */
+.hand {
+  /* Ширина веера: рамка минус поля по 14px. */
+  --hand-max: min(calc(100vw - 2 * var(--frame-gap) - 30px - env(safe-area-inset-left) - env(safe-area-inset-right)), 900px);
+  /* Поворот выносит углы крайних карт наружу — оставляем на это запас в полкарты. */
+  --gap: min(var(--card-w) * 0.62, (var(--hand-max) - var(--card-w) * 1.6) / max(var(--n) - 1, 1));
+  --tilt: 3.6deg;
+  --drop: calc(min(var(--gap), 40px) * 0.028);
+  position: relative;
+  z-index: 4;
+  height: calc(var(--card-w) * 1.42 + var(--fan-room));
+  --fan-room: 34px;
+}
+
+/* Ширина рамки известна точно: считаем от неё. */
+@supports (width: 1cqw) {
+  .hand {
+    --hand-max: min(calc(100cqw - 28px), 900px);
+  }
+}
+
+.hand-card {
+  --off: calc(var(--i) - (var(--n) - 1) / 2);
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  margin-left: calc(var(--card-w) / -2);
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--card-w) * 0.1);
+  background: none;
+  transform-origin: 50% 100%;
+  transform:
+    translate(calc(var(--off) * var(--gap)), calc(var(--off) * var(--off) * var(--drop)))
+    rotate(calc(var(--off) * var(--tilt)));
+  transition: transform 0.2s ease;
+}
+
+.hand-card.is-selected {
+  z-index: 2;
+}
+
+.hand .card {
+  box-shadow: -2px 3px 8px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(120, 90, 40, 0.18);
+}
+
+.hand .card {
+  transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
+}
+
+.hand .card.trump {
+  box-shadow: inset 0 0 0 2px rgba(214, 160, 60, 0.95), -2px 3px 8px rgba(0, 0, 0, 0.5);
+}
+
+.hand .card.disabled {
+  filter: brightness(0.5) saturate(0.55);
+}
+
+.hand .card.selected {
+  transform: translateY(-20%);
+  box-shadow: 0 0 0 3px var(--gold), 0 0 16px rgba(242, 193, 78, 0.55), 0 10px 20px rgba(0, 0, 0, 0.55);
+}
+
+@media (hover: hover) {
+  .hand .card.playable:hover {
+    transform: translateY(-12%);
+  }
+}
+
+/* ---------- Окна ---------- */
+
+.toast {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  z-index: 15;
+  translate: -50% -50%;
+  padding: 12px 18px;
+  border: 1px solid var(--gold-line);
+  border-radius: 14px;
+  background: var(--glass);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  font-weight: 700;
+  animation: pop 0.2s ease-out;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(8, 5, 3, 0.62);
+  backdrop-filter: blur(3px);
+  animation: fade 0.2s ease-out;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.modal {
+  width: min(420px, 100%);
+  padding: 20px 18px 18px;
+  border: 1px solid #d6b068;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #fffaf0, #f2e7d0);
+  color: var(--ink);
+  box-shadow: 0 0 0 4px rgba(214, 176, 104, 0.25), 0 18px 50px rgba(0, 0, 0, 0.6);
+  animation: pop 0.2s ease-out;
+}
+
+.modal h2 {
+  margin: 0 0 6px;
+  font-family: var(--serif);
+  font-size: 22px;
+}
+
+.modal .we {
+  color: #1565c0;
+}
+
+.modal .they {
+  color: #c2410c;
+}
+
+.contract-line {
+  font-size: 15px;
+}
+
+.verdict {
+  margin-top: 6px;
+  font-weight: 800;
+}
+
+.verdict.made {
+  color: #2e7d32;
+}
+
+.verdict.failed {
+  color: #c62828;
+}
+
+.verdict.capot {
+  color: #8e5b00;
+}
+
+.muted-dark {
+  font-weight: 500;
+  color: #6b5a48;
+}
+
+.result-table {
+  width: 100%;
+  margin: 12px 0 16px;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+
+.result-table th,
+.result-table td {
+  padding: 6px 4px;
+  text-align: right;
+}
+
+.result-table td:first-child {
+  color: #6b5a48;
+  text-align: left;
+}
+
+.result-table tr.total td {
+  border-top: 1px solid #dccaa3;
+  color: var(--ink);
+  font-weight: 900;
+}
+
+.btn-primary {
+  width: 100%;
+  height: 50px;
+  border: 1px solid #b8862b;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #ffe08a, #d9a640);
+  color: #2a1a08;
+  font-size: 16px;
+  font-weight: 800;
+  box-shadow: 0 3px 0 #9c7020, 0 6px 14px rgba(0, 0, 0, 0.3);
+}
+
+.btn-primary:active {
+  translate: 0 2px;
+}
+
+.center-text {
+  text-align: center;
+}
+
+.trophy {
+  font-size: 48px;
+}
+
+.final-score {
+  margin: 8px 0 18px;
+  font-family: var(--serif);
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.menu-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+}
+
+.menu {
+  position: absolute;
+  top: 56px;
+  right: 10px;
+  min-width: 200px;
+  overflow: hidden;
+  border: 1px solid var(--gold-line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgb(44, 30, 20), rgb(24, 16, 10));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  animation: pop 0.15s ease-out;
+}
+
+.menu button {
+  display: block;
+  width: 100%;
+  padding: 14px 18px;
+  border: 0;
+  background: none;
+  color: var(--ivory);
+  font-size: 15px;
+  text-align: left;
+}
+
+.menu button + button {
+  border-top: 1px solid var(--gold-soft);
+}
+
+.menu button:active {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* Выбор языка: виден, когда языков больше одного. */
+.menu-langs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 12px 18px 14px;
+  border-top: 1px solid var(--gold-soft);
+}
+
+.menu-langs + button {
+  border-top: 1px solid var(--gold-soft);
+}
+
+.menu-langs-title {
+  width: 100%;
+  color: rgba(246, 234, 208, 0.55);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.menu .menu-langs button {
+  width: auto;
+  padding: 6px 12px;
+  border: 1px solid var(--gold-soft);
+  border-radius: 999px;
+  font-size: 14px;
+}
+
+.menu .menu-langs button.chosen {
+  border-color: transparent;
+  background: linear-gradient(180deg, #ffe08a, #d9a640);
+  color: #2a1a08;
+  font-weight: 800;
+}
+
+/* ---------- Настройка клона ---------- */
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.icon-btn.small {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: var(--gold);
+}
+
+.sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  justify-content: center;
+  padding: 8px;
+  background: rgba(8, 5, 3, 0.6);
+  backdrop-filter: blur(3px);
+  animation: fade 0.2s ease-out;
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, 100%);
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--gold-line);
+  border-radius: 16px;
+  background: rgb(34, 23, 15);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
+  animation: pop 0.2s ease-out;
+}
+
+.sheet-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 12px 10px 16px;
+  border-bottom: 1px solid var(--gold-soft);
+  background: linear-gradient(180deg, rgb(48, 33, 22), rgb(34, 23, 15));
+}
+
+.sheet-head h2 {
+  margin: 0;
+  color: var(--gold);
+  font-family: var(--serif);
+  font-size: 20px;
+}
+
+.sheet-head p {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.35;
+  opacity: 0.75;
+}
+
+.sheet-close {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  font-size: 15px;
+}
+
+.sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 10px 10px;
+}
+
+.rule-group h3 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 12px 4px 6px;
+  background: rgb(34, 23, 15);
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.rule {
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  align-items: start;
+  gap: 8px;
+  padding: 9px 2px;
+  border-top: 1px solid rgba(214, 176, 104, 0.14);
+}
+
+.rule-num {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-top: 4px;
+  border: 1px solid var(--gold-soft);
+  border-radius: 50%;
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.rule-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 0 0;
+  border: 0;
+  background: none;
+  color: var(--ivory);
+  font-size: 13.5px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rule.shadowed .rule-text {
+  color: rgba(246, 234, 208, 0.55);
+}
+
+.rule-note {
+  color: #e0a96d;
+  font-size: 11.5px;
+  font-style: italic;
+}
+
+.rule-original {
+  color: rgba(246, 234, 208, 0.7);
+  font-size: 12px;
+  font-style: italic;
+  line-height: 1.4;
+}
+
+.yes-no {
+  display: flex;
+  padding: 2px;
+  border: 1px solid var(--gold-soft);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.yes-no button {
+  min-width: 40px;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: rgba(246, 234, 208, 0.55);
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.yes-no .chosen.yes {
+  background: linear-gradient(180deg, #ffe08a, #d9a640);
+  color: #2a1a08;
+}
+
+.yes-no .chosen.no {
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--ivory);
+}
+
+.sheet-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px 10px 16px;
+  border-top: 1px solid var(--gold-soft);
+  font-size: 12.5px;
+}
+
+.sheet-foot span {
+  opacity: 0.75;
+}
+
+.btn-ghost {
+  padding: 8px 14px;
+  border: 1px solid var(--gold-line);
+  border-radius: 999px;
+  background: none;
+  color: var(--ivory);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.btn-ghost:disabled {
+  opacity: 0.4;
+}
+
+/* ---------- Телефон боком: просим повернуть ---------- */
+
+.rotate-hint {
+  display: none;
+}
+
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .rotate-hint {
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    display: grid;
+    place-content: center;
+    gap: 10px;
+    padding: 20px;
+    background: #150c07;
+    font-size: 18px;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  .rotate-hint .icon {
+    font-size: 44px;
+  }
+}
+
+/* ---------- Низкие окна на ПК ---------- */
+
+@media (max-height: 520px) {
+  :root {
+    --card-w: clamp(40px, min(9vw, 16vh), 80px);
+    --trick-w: clamp(36px, min(8vw, 13vh), 70px);
+    --back-w: clamp(12px, 3.2vh, 22px);
+    --avatar: clamp(30px, 8vh, 44px);
+    --frame-gap: 4px;
+  }
+
+  .infobar {
+    height: 26px;
+    padding: 1px 8px 0;
+  }
+
+  .bid-panel {
+    font-size: 12px;
+  }
+
+  .hand {
+    --fan-room: 28px;
+  }
+
+  .hand-card {
+    top: 4px;
+  }
+}
