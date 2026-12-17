@@ -36,6 +36,8 @@ export interface Game {
   dealNumber: number;
   winner: Team | null;
   hold: TrickHold | null;
+  /** Сетевая игра: фишки, выигранные (+) или потерянные (−) за партию; null — партия не окончена. */
+  chips?: number | null;
   act: (action: Action) => void;
   /** После итогов раунда. В сетевой игре следующую раздачу начинает сервер. */
   nextDeal: () => void;

@@ -4,3 +4,7 @@ coverage/
 *.log
 .DS_Store
 image/
+# База профилей сервера при запуске на своём компьютере
+*.db
+*.db-shm
+*.db-wal

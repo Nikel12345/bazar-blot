@@ -23,8 +23,44 @@ export const NAME_MAX = 20;
 /** Время на ход живого игрока; вышло — за него ходит бот. */
 export const TURN_TIME = 30_000;
 
+/** Фишки — только виртуальные. Новый профиль получает START_CHIPS, каждый день — DAILY_BONUS. */
+export const START_CHIPS = 1000;
+export const DAILY_BONUS = 100;
+/**
+ * Ставка каждого человека за сетевой партией (игр без ставки нет). Боты не ставят.
+ * Ставки людей делят люди из выигравшей команды; ушедший посреди партии свою ставку теряет.
+ */
+export const STAKE = 50;
+
 /** team — четверо людей, двое на двое; duel — двое людей друг против друга, партнёры у обоих — боты. */
 export type TableMode = 'team' | 'duel';
+
+/** Сервисы, через которые можно войти в профиль. */
+export type LoginProvider = 'google' | 'telegram';
+export const LOGIN_PROVIDERS: readonly LoginProvider[] = ['google', 'telegram'];
+
+/** Коды, с которыми сервер закрывает соединение. */
+export const CLOSE_REPLACED = 4000;
+export const CLOSE_LOGGED_OUT = 4001;
+
+/**
+ * Тестовый вход — на разработке, пока нет настоящих сервисов: вместо окна Google или Telegram
+ * игра предлагает выбрать один из этих аккаунтов, credential — `test:<id>`.
+ */
+export const TEST_ACCOUNTS = [
+  { id: '1', name: 'Аня', email: 'anya@example.com', username: 'anya_blot' },
+  { id: '2', name: 'Борис', email: 'boris@example.com', username: 'boris_blot' },
+  { id: '3', name: 'Вика', email: 'vika@example.com', username: 'vika_blot' },
+  { id: '4', name: 'Гена', email: 'gena@example.com', username: 'gena_blot' },
+] as const;
+
+export interface AccountInfo {
+  name: string;
+  /** Через какие сервисы можно войти в профиль. */
+  logins: LoginProvider[];
+  /** Фишки. */
+  balance: number;
+}
 
 type WithoutSeat<T> = T extends unknown ? Omit<T, 'seat'> : never;
 
@@ -33,10 +69,13 @@ export type Move = WithoutSeat<Action>;
 
 export type ClientMessage =
   /**
-   * Первое сообщение после подключения. Токен — от прошлого раза: с ним игрок вернётся на своё место.
+   * Первое сообщение после подключения. Токен выдан при входе: с ним игрок попадает в свой профиль
+   * и возвращается на своё место за столом. Без токена или с недействительным — ответ signed-out.
    * clone — номера включённых пунктов настройки клона: по ним играет бот в паре с игроком.
+   * profileOnly — соединение только для профиля (главное меню, экран профиля, вход): игрок не садится
+   * обратно за свой стол и не вытесняет соединение на другом устройстве.
    */
-  | { t: 'hello'; name: string; token?: string; clone?: number[] }
+  | { t: 'hello'; token?: string; clone?: number[]; profileOnly?: boolean }
   /** Сесть за первый стол этого режима, где собираются игроки, а если такого нет — создать новый. */
   | { t: 'find'; mode: TableMode }
   /** Стол только для своих: в поиск не попадает, войти можно по коду. */
@@ -47,7 +86,15 @@ export type ClientMessage =
   /** Начать, не дожидаясь, пока соберутся все (только создатель стола); пустые места займут боты. */
   | { t: 'start' }
   | { t: 'move'; move: Move }
-  | { t: 'leave' };
+  | { t: 'leave' }
+  /**
+   * Вход через сервис (credential — то, что выдал сервис): в профиль, к которому привязан этот вход,
+   * а если вход новый — в новый профиль. Уже войдя, так привязывают к профилю ещё один сервис.
+   */
+  | { t: 'login'; provider: LoginProvider; credential: string }
+  /** Выйти из профиля на этом устройстве: сервер закрывает соединение (CLOSE_LOGGED_OUT), токен больше не действует. */
+  | { t: 'logout' }
+  | { t: 'rename'; name: string };
 
 export type ErrorCode =
   | 'bad-message'
@@ -58,11 +105,25 @@ export type ErrorCode =
   | 'not-host'
   | 'not-at-table'
   | 'illegal-move'
+  /** Сервис не подтвердил вход. */
+  | 'login-failed'
+  /** Этот вход уже привязан к другому профилю. */
+  | 'login-taken'
+  /** Фишек меньше ставки — за стол не сесть. */
+  | 'no-chips'
   | 'internal';
 
 export type ServerMessage =
-  /** Токен клиент хранит у себя и присылает при следующем подключении. */
-  | { t: 'welcome'; token: string; name: string }
+  /**
+   * Вход выполнен. Токен клиент хранит у себя и присылает при следующем подключении.
+   * testLogin — сервер принимает тестовый вход вместо настоящих сервисов (только на разработке).
+   * bonus — только что начислен ежедневный бонус (он уже в балансе).
+   */
+  | { t: 'welcome'; token: string; account: AccountInfo; testLogin: boolean; bonus?: number }
+  /** Вход не выполнен (нет токена или он недействителен): дальше — login. */
+  | { t: 'signed-out'; testLogin: boolean }
+  /** Профиль изменился: привязка сервиса, новое имя, ставка, выигрыш. */
+  | { t: 'account'; account: AccountInfo }
   /** Состояние стола после каждого изменения; null — игрок не за столом. */
   | { t: 'table'; table: TableState | null }
   | { t: 'error'; code: ErrorCode };
@@ -80,6 +141,8 @@ export interface TableState {
   seat: Seat;
   /** Место создателя стола: он начинает партию. */
   host: Seat;
+  /** Ставка каждого человека за этим столом. */
+  stake: number;
   /** null — место свободно. */
   seats: (SeatInfo | null)[];
   game: GameState | null;
@@ -93,10 +156,21 @@ export interface GameState {
   winner: Team | null;
   /** Сколько миллисекунд осталось у живого игрока, чей сейчас ход; null — таймер не идёт. */
   turnTimeLeft: number | null;
+  /** Сколько фишек вы выиграли (+) или потеряли (−) за партию; null — партия не окончена. */
+  chips: number | null;
 }
 
 function isSeat(value: unknown): value is Seat {
   return value === 0 || value === 1 || value === 2 || value === 3;
+}
+
+/** Подтверждение входа от сервиса (у Google — подписанный токен) заведомо короче. */
+const CREDENTIAL_MAX = 3000;
+
+/** Имя без пробелов по краям; null — пустое или длиннее NAME_MAX. */
+function parseName(value: unknown): string | null {
+  const name = typeof value === 'string' ? value.trim() : '';
+  return name !== '' && name.length <= NAME_MAX ? name : null;
 }
 
 function isMode(value: unknown): value is TableMode {
@@ -147,17 +221,17 @@ export function parseClientMessage(text: string): ClientMessage | null {
   const message = data as Record<string, unknown>;
   switch (message.t) {
     case 'hello': {
-      const name = typeof message.name === 'string' ? message.name.trim() : '';
-      const { token, clone } = message;
-      if (!name || name.length > NAME_MAX || (token !== undefined && typeof token !== 'string')) return null;
+      const { token, clone, profileOnly } = message;
+      if (token !== undefined && typeof token !== 'string') return null;
+      if (profileOnly !== undefined && typeof profileOnly !== 'boolean') return null;
       if (clone !== undefined && !(Array.isArray(clone) && clone.length <= 100 && clone.every(Number.isInteger))) {
         return null;
       }
       return {
         t: 'hello',
-        name,
         ...(token !== undefined && { token }),
         ...(clone !== undefined && { clone: [...(clone as number[])] }),
+        ...(profileOnly && { profileOnly }),
       };
     }
     case 'find':
@@ -166,7 +240,18 @@ export function parseClientMessage(text: string): ClientMessage | null {
       return isMode(message.mode) ? { t: 'create', mode: message.mode } : null;
     case 'start':
     case 'leave':
+    case 'logout':
       return { t: message.t };
+    case 'login': {
+      const { provider, credential } = message;
+      if (!LOGIN_PROVIDERS.includes(provider as LoginProvider)) return null;
+      if (typeof credential !== 'string' || !credential || credential.length > CREDENTIAL_MAX) return null;
+      return { t: 'login', provider: provider as LoginProvider, credential };
+    }
+    case 'rename': {
+      const name = parseName(message.name);
+      return name === null ? null : { t: 'rename', name };
+    }
     case 'join':
       return typeof message.code === 'string' ? { t: 'join', code: message.code.trim().toUpperCase() } : null;
     case 'sit':

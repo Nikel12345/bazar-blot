@@ -58,7 +58,7 @@ function MiniCard({ card, className = '' }: { card: Card; className?: string }) 
   const { m } = useI18n();
   return (
     <div className={`mini-card ${isRed(card.suit) ? 'red' : ''} ${className}`}>
-      <span className="mini-rank">{m.ranks[card.rank]}</span>
+      <span className="mini-rank">{card.rank}</span>
       <span className="mini-suit">{SUIT_SYMBOL[card.suit]}</span>
     </div>
   );

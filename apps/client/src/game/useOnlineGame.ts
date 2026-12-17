@@ -53,6 +53,7 @@ export function useOnlineGame(
     dealNumber: state.dealNumber,
     winner: state.winner === null ? null : shiftTeam(state.winner, seat),
     hold,
+    chips: state.chips,
     act,
     nextDeal,
     newGame,

@@ -1,14 +1,28 @@
 import { once } from 'node:events';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { cardId, type Action } from '@blot/engine';
 import { chooseAction } from '@blot/bots';
-import type { ClientMessage, ErrorCode, Move, ServerMessage, TableState } from '@blot/protocol';
+import {
+  CLOSE_LOGGED_OUT,
+  CLOSE_REPLACED,
+  type AccountInfo,
+  type ClientMessage,
+  type ErrorCode,
+  type LoginProvider,
+  type Move,
+  type ServerMessage,
+  type TableState,
+} from '@blot/protocol';
 import { startServer, type BlotServer } from '../src/server';
 import { TIMING, type Timing } from '../src/table';
 
 /** Без пауз между ходами, чтобы партия шла мгновенно; время на ход — с запасом. */
-const FAST: Timing = { ...TIMING, bid: 0, play: 0, declare: 0, trick: 0, redeal: 0, result: 0, turn: 60_000 };
+const FAST: Timing = { ...TIMING, bid: 0, play: 0, declare: 0, trick: 0, redeal: 0, result: 0, turn: 60_000, grace: 0 };
 
 const servers: BlotServer[] = [];
 
@@ -17,7 +31,7 @@ afterEach(async () => {
 });
 
 async function serve(timing: Partial<Timing> = {}): Promise<number> {
-  const server = await startServer({ port: 0, host: '127.0.0.1', timing: { ...FAST, ...timing } });
+  const server = await startServer({ port: 0, host: '127.0.0.1', timing: { ...FAST, ...timing }, testLogin: true });
   servers.push(server);
   return server.port;
 }
@@ -30,6 +44,9 @@ function withoutSeat({ seat: _, ...move }: Action): Move {
 class Client {
   readonly received: ServerMessage[] = [];
   token = '';
+  account: AccountInfo = { name: '', logins: [], balance: 0 };
+  /** Ежедневный бонус, начисленный при этом входе. */
+  bonus: number | undefined;
   /** Вызывается на каждое состояние стола — так клиент может сам ходить. */
   onTable?: (table: TableState) => void;
   private cursor = 0;
@@ -44,14 +61,35 @@ class Client {
     });
   }
 
-  static async connect(port: number, name: string, token?: string, clone?: number[]): Promise<Client> {
+  /** Подключиться с токеном прошлого входа (или без него); signedIn — сервер принял токен. */
+  static async open(port: number, token?: string, clone?: number[], profileOnly?: boolean): Promise<Client> {
     const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
     await once(socket, 'open');
     const client = new Client(socket);
-    client.send({ t: 'hello', name, ...(token !== undefined && { token }), ...(clone && { clone }) });
-    const welcome = await client.next((m) => m.t === 'welcome');
-    client.token = welcome.t === 'welcome' ? welcome.token : '';
+    client.send({ t: 'hello', ...(token !== undefined && { token }), ...(clone && { clone }), ...(profileOnly && { profileOnly }) });
+    await client.answer();
     return client;
+  }
+
+  /** Новое устройство входит тестовым аккаунтом (TEST_ACCOUNTS: 1 — Аня, 2 — Борис, 3 — Вика, 4 — Гена). */
+  static async signIn(port: number, account: string, provider: LoginProvider = 'google', clone?: number[]): Promise<Client> {
+    const client = await Client.open(port, undefined, clone);
+    client.send({ t: 'login', provider, credential: `test:${account}` });
+    await client.answer();
+    return client;
+  }
+
+  signedIn = false;
+
+  private async answer(): Promise<void> {
+    const message = await this.next((m) => m.t === 'welcome' || m.t === 'signed-out' || m.t === 'error');
+    if (message.t === 'error') throw new Error(`Сервер ответил ошибкой ${message.code}`);
+    this.signedIn = message.t === 'welcome';
+    if (message.t === 'welcome') {
+      this.token = message.token;
+      this.account = message.account;
+      this.bonus = message.bonus;
+    }
   }
 
   send(message: ClientMessage): void {
@@ -73,11 +111,21 @@ class Client {
     return (message as { table: TableState }).table;
   }
 
+  latest(): TableState | null {
+    const message = this.received.findLast((m) => m.t === 'table');
+    return message?.t === 'table' ? message.table : null;
+  }
+
   /** Последнее состояние стола, если оно подходит, иначе следующее подходящее. */
   async until(test: (table: TableState) => boolean): Promise<TableState> {
-    const latest = this.received.findLast((m) => m.t === 'table');
-    if (latest?.t === 'table' && latest.table && test(latest.table)) return latest.table;
+    const latest = this.latest();
+    if (latest && test(latest)) return latest;
     return this.table(test);
+  }
+
+  async nextAccount(): Promise<AccountInfo> {
+    const message = await this.next((m) => m.t === 'account');
+    return (message as { account: AccountInfo }).account;
   }
 
   async error(): Promise<ErrorCode> {
@@ -85,7 +133,7 @@ class Client {
     return (message as { code: ErrorCode }).code;
   }
 
-  /** Ходить ботом, когда приходит свой ход. */
+  /** Ходить ботом, когда приходит свой ход (и сразу, если он уже пришёл). */
   autoplay(): void {
     this.onTable = (table) => {
       const view = table.game?.view;
@@ -93,13 +141,15 @@ class Client {
       const action = chooseAction(view);
       if (action) this.send({ t: 'move', move: withoutSeat(action) });
     };
+    const latest = this.latest();
+    if (latest) this.onTable(latest);
   }
 }
 
 describe('сервер', () => {
   it('матч с тремя ботами идёт до конца, игрок получает только свою руку', async () => {
     const port = await serve();
-    const me = await Client.connect(port, 'Аня');
+    const me = await Client.signIn(port, '1');
     me.autoplay();
     me.send({ t: 'create', mode: 'team' });
     await me.table();
@@ -122,7 +172,7 @@ describe('сервер', () => {
 
   it('поиск: первый создаёт лобби, следующие садятся к нему, полный стол начинает партию сам', async () => {
     const port = await serve();
-    const clients = await Promise.all(['Аня', 'Борис', 'Вика', 'Гена'].map((n) => Client.connect(port, n)));
+    const clients = await Promise.all(['1', '2', '3', '4'].map((id) => Client.signIn(port, id)));
     const codes = [];
     for (const client of clients) {
       client.send({ t: 'find', mode: 'team' });
@@ -141,7 +191,7 @@ describe('сервер', () => {
     waiting.send({ t: 'move', move: { type: 'pass' } });
     expect(await waiting.error()).toBe('illegal-move');
 
-    const fifth = await Client.connect(port, 'Дима');
+    const fifth = await Client.signIn(port, '5');
     fifth.send({ t: 'find', mode: 'team' });
     const next = await fifth.table();
     expect(next.code).not.toBe(codes[0]);
@@ -150,8 +200,8 @@ describe('сервер', () => {
 
   it('один на один: люди друг против друга, партнёры — боты, партия идёт до конца', async () => {
     const port = await serve();
-    const a = await Client.connect(port, 'Аня');
-    const b = await Client.connect(port, 'Борис', undefined, [1, 2, 3]);
+    const a = await Client.signIn(port, '1');
+    const b = await Client.signIn(port, '2', 'google', [1, 2, 3]);
     a.autoplay();
     b.autoplay();
 
@@ -177,7 +227,7 @@ describe('сервер', () => {
 
   it('стол по коду не попадает в поиск; начать раньше может только создатель', async () => {
     const port = await serve();
-    const [a, b, c] = await Promise.all(['Аня', 'Борис', 'Вика'].map((n) => Client.connect(port, n)));
+    const [a, b, c] = await Promise.all(['1', '2', '3'].map((id) => Client.signIn(port, id)));
 
     a.send({ t: 'join', code: 'ZZZZ' });
     expect(await a.error()).toBe('not-found');
@@ -202,7 +252,7 @@ describe('сервер', () => {
 
   it('если игрок не ходит, по истечении времени за него ходит бот', async () => {
     const port = await serve({ turn: 50 });
-    const me = await Client.connect(port, 'Аня');
+    const me = await Client.signIn(port, '1');
     me.send({ t: 'create', mode: 'team' });
     await me.table();
     me.send({ t: 'start' });
@@ -215,8 +265,8 @@ describe('сервер', () => {
 
   it('за отключившегося ходит бот, а вернувшись, он садится на своё место', async () => {
     const port = await serve();
-    const a = await Client.connect(port, 'Аня');
-    const b = await Client.connect(port, 'Борис');
+    const a = await Client.signIn(port, '1');
+    const b = await Client.signIn(port, '2');
     a.autoplay();
     a.send({ t: 'create', mode: 'team' });
     const { code } = await a.table();
@@ -229,7 +279,7 @@ describe('сервер', () => {
     await a.table((t) => t.seats[2]?.kind === 'human' && !t.seats[2].online);
     await a.table((t) => t.game!.view.bidding.calls.some((call) => call.seat === 2));
 
-    const back = await Client.connect(port, 'Борис', b.token);
+    const back = await Client.open(port, b.token);
     expect(back.token).toBe(b.token);
     const table = await back.table();
     expect(table.seat).toBe(2);
@@ -237,10 +287,100 @@ describe('сервер', () => {
     expect(table.seats[2]).toEqual({ kind: 'human', name: 'Борис', online: true });
   });
 
+  it('отключившемуся даётся время вернуться, прежде чем за него сходит бот', async () => {
+    const port = await serve({ grace: 60_000 });
+    const a = await Client.signIn(port, '1');
+    const b = await Client.signIn(port, '2');
+    a.autoplay();
+    a.send({ t: 'create', mode: 'team' });
+    const { code } = await a.table();
+    b.send({ t: 'join', code });
+    await b.table();
+    a.send({ t: 'start' });
+    await b.table((t) => t.game?.view.turn === t.seat);
+
+    b.socket.close();
+    await a.table((t) => t.seats[2]?.kind === 'human' && !t.seats[2].online);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(a.latest()!.game!.view.turn).toBe(2);
+
+    const back = await Client.open(port, b.token);
+    expect((await back.table()).game!.view.turn).toBe(2);
+  });
+
+  it('перезапуск со снимком: партия продолжается, все на своих местах', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'blot-'));
+    const stateFile = join(dir, 'state.json');
+    const database = join(dir, 'blot.db');
+    const options = { port: 0, host: '127.0.0.1', database, stateFile, timing: { ...FAST, grace: 60_000 }, testLogin: true };
+    const first = await startServer(options);
+    servers.push(first);
+    const a = await Client.signIn(first.port, '1');
+    const b = await Client.signIn(first.port, '2', 'google', [1, 2, 3]);
+    a.autoplay();
+    b.autoplay();
+    a.send({ t: 'create', mode: 'team' });
+    const { code } = await a.table();
+    b.send({ t: 'join', code });
+    await b.table();
+    a.send({ t: 'start' });
+    await a.table((t) => (t.game?.view.tricks.length ?? 0) >= 3);
+
+    // Люди перестают ходить: боты доходят до хода человека, и стол замирает.
+    a.onTable = undefined;
+    b.onTable = undefined;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const before = a.latest()!;
+    expect([0, 2]).toContain(before.game!.view.turn);
+
+    await first.close();
+    expect(existsSync(stateFile)).toBe(true);
+    const second = await startServer(options);
+    servers.push(second);
+    expect(existsSync(stateFile)).toBe(false);
+
+    const a2 = await Client.open(second.port, a.token);
+    const back = await a2.table();
+    expect(back.code).toBe(code);
+    expect(back.seat).toBe(0);
+    expect(back.status).toBe('playing');
+    expect(back.game!.view).toEqual(before.game!.view);
+    expect(back.game!.scores).toEqual(before.game!.scores);
+    expect(back.seats[2]).toEqual({ kind: 'human', name: 'Борис', online: false });
+
+    a2.autoplay();
+    const b2 = await Client.open(second.port, b.token);
+    expect((await b2.table()).seat).toBe(2);
+    b2.autoplay();
+    const final = await a2.table((t) => t.status === 'finished');
+    expect(final.game!.winner).not.toBeNull();
+    expect([...a2.received, ...b2.received].filter((m) => m.t === 'error')).toEqual([]);
+    // Аня и Борис — партнёры против ботов: выиграли — вернули ставки, проиграли — потеряли (поставили до перезапуска).
+    const chips = final.game!.chips;
+    expect(chips === 0 || chips === -50).toBe(true);
+    expect((await Client.open(second.port, b2.token)).account.balance).toBe(1000 + chips!);
+  }, 60_000);
+
+  it('снимок испорчен или от другой версии — сервер начинает с пустыми столами', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'blot-'));
+    for (const [name, text] of [
+      ['broken.json', '{oops'],
+      ['old.json', JSON.stringify({ version: 999, players: [], tables: [] })],
+    ]) {
+      const stateFile = join(dir, name);
+      writeFileSync(stateFile, text);
+      const server = await startServer({ port: 0, host: '127.0.0.1', stateFile, timing: FAST, testLogin: true });
+      servers.push(server);
+      const me = await Client.signIn(server.port, '1');
+      me.send({ t: 'find', mode: 'duel' });
+      expect((await me.table()).status).toBe('lobby');
+    }
+  });
+
   it('создатель ушёл — стол переходит к другому; ушли все — стол закрыт', async () => {
     const port = await serve();
-    const a = await Client.connect(port, 'Аня');
-    const b = await Client.connect(port, 'Борис');
+    const a = await Client.signIn(port, '1');
+    const b = await Client.signIn(port, '2');
     a.send({ t: 'create', mode: 'team' });
     const { code } = await a.table();
     b.send({ t: 'join', code });
@@ -265,8 +405,188 @@ describe('сервер', () => {
     expect(JSON.parse(String(data))).toEqual({ t: 'error', code: 'bad-message' });
     socket.close();
 
-    const me = await Client.connect(port, 'Аня');
+    const me = await Client.signIn(port, '1');
     me.send({ t: 'move', move: { type: 'pass' } });
     expect(await me.error()).toBe('not-at-table');
+  });
+});
+
+describe('профили', () => {
+  async function serveAccounts(options: { database?: string; testLogin?: boolean } = {}): Promise<BlotServer> {
+    const server = await startServer({ port: 0, host: '127.0.0.1', timing: FAST, testLogin: true, ...options });
+    servers.push(server);
+    return server;
+  }
+
+  it('без входа можно только войти: нет токена или он чужой — signed-out, остальное отклоняется', async () => {
+    const { port } = await serveAccounts();
+    const stranger = await Client.open(port);
+    expect(stranger.signedIn).toBe(false);
+    stranger.send({ t: 'find', mode: 'duel' });
+    expect(await stranger.error()).toBe('bad-message');
+    expect((await Client.open(port, 'не-токен')).signedIn).toBe(false);
+  });
+
+  it('первый вход заводит профиль с именем из сервиса; с другого устройства — тот же профиль', async () => {
+    const { port } = await serveAccounts();
+    const phone = await Client.signIn(port, '1');
+    expect(phone.account).toEqual({ name: 'Аня', logins: ['google'], balance: 1000 });
+
+    const phoneClosed = once(phone.socket, 'close');
+    const pc = await Client.signIn(port, '1');
+    expect(pc.account).toEqual({ name: 'Аня', logins: ['google'], balance: 1000 });
+    // В профиль вошли с другого устройства — прежнее соединение закрыто.
+    expect((await phoneClosed)[0]).toBe(CLOSE_REPLACED);
+
+    const again = await Client.open(port, pc.token);
+    expect(again.account).toEqual({ name: 'Аня', logins: ['google'], balance: 1000 });
+    expect((await Client.signIn(port, '2')).account.name).toBe('Борис');
+  });
+
+  it('к профилю привязывается второй сервис; вход другого профиля привязать нельзя', async () => {
+    const { port } = await serveAccounts();
+    const a = await Client.signIn(port, '1');
+    a.send({ t: 'login', provider: 'telegram', credential: 'test:1' });
+    expect(await a.nextAccount()).toEqual({ name: 'Аня', logins: ['google', 'telegram'], balance: 1000 });
+
+    const b = await Client.signIn(port, '2', 'telegram');
+    expect(b.account.logins).toEqual(['telegram']);
+    a.send({ t: 'login', provider: 'telegram', credential: 'test:2' });
+    expect(await a.error()).toBe('login-taken');
+
+    // Привязанный Telegram ведёт в тот же профиль.
+    expect((await Client.signIn(port, '1', 'telegram')).account.logins).toEqual(['google', 'telegram']);
+  });
+
+  it('выход: токен устройства больше не действует, войти можно снова', async () => {
+    const { port } = await serveAccounts();
+    const a = await Client.signIn(port, '1');
+    const closed = once(a.socket, 'close');
+    a.send({ t: 'logout' });
+    expect((await closed)[0]).toBe(CLOSE_LOGGED_OUT);
+
+    expect((await Client.open(port, a.token)).signedIn).toBe(false);
+    expect((await Client.signIn(port, '1')).account).toEqual({ name: 'Аня', logins: ['google'], balance: 1000 });
+  });
+
+  it('соединение только для профиля видит баланс, но не садится за стол и не вытесняет игру', async () => {
+    const { port } = await serveAccounts();
+    const game = await Client.signIn(port, '1');
+    game.send({ t: 'create', mode: 'team' });
+    await game.table();
+
+    const menu = await Client.open(port, game.token, undefined, true);
+    expect(menu.account.balance).toBe(1000);
+    menu.socket.close();
+    await once(menu.socket, 'close');
+
+    game.send({ t: 'rename', name: 'Анна' });
+    expect((await game.table()).seats[0]).toEqual({ kind: 'human', name: 'Анна', online: true });
+    expect(game.socket.readyState).toBe(WebSocket.OPEN);
+    expect(menu.received.some((m) => m.t === 'table')).toBe(false);
+  });
+
+  it('новое имя видно в профиле и за столом', async () => {
+    const { port } = await serveAccounts();
+    const a = await Client.signIn(port, '1');
+    a.send({ t: 'create', mode: 'team' });
+    await a.table();
+    a.send({ t: 'rename', name: '  Анна  ' });
+    expect((await a.nextAccount()).name).toBe('Анна');
+    expect((await a.table()).seats[0]).toEqual({ kind: 'human', name: 'Анна', online: true });
+  });
+
+  it('профили и входы переживают перезапуск сервера', async () => {
+    const database = join(mkdtempSync(join(tmpdir(), 'blot-')), 'blot.db');
+    const first = await serveAccounts({ database });
+    const a = await Client.signIn(first.port, '3', 'telegram');
+    a.send({ t: 'rename', name: 'Виктория' });
+    await a.nextAccount();
+    await first.close();
+
+    const second = await serveAccounts({ database });
+    expect((await Client.open(second.port, a.token)).account).toEqual({ name: 'Виктория', logins: ['telegram'], balance: 1000 });
+    expect((await Client.signIn(second.port, '3', 'telegram')).account.name).toBe('Виктория');
+  });
+
+  it('без включённого тестового входа заглушка не принимается', async () => {
+    const { port } = await serveAccounts({ testLogin: false });
+    const a = await Client.open(port);
+    a.send({ t: 'login', provider: 'google', credential: 'test:1' });
+    expect(await a.error()).toBe('login-failed');
+  });
+});
+
+describe('фишки', () => {
+  it('новый профиль получает 1000; ежедневный бонус +100 — раз в календарный день по Еревану', async () => {
+    let now = Date.parse('2026-12-18T10:00:00+04:00');
+    const server = await startServer({ port: 0, host: '127.0.0.1', timing: FAST, testLogin: true, now: () => now });
+    servers.push(server);
+    const a = await Client.signIn(server.port, '1');
+    expect(a.account.balance).toBe(1000);
+    expect(a.bonus).toBeUndefined();
+
+    now = Date.parse('2026-12-18T23:59:00+04:00');
+    expect((await Client.open(server.port, a.token)).bonus).toBeUndefined();
+
+    now = Date.parse('2026-12-19T00:01:00+04:00');
+    const nextDay = await Client.open(server.port, a.token);
+    expect(nextDay.bonus).toBe(100);
+    expect(nextDay.account.balance).toBe(1100);
+    expect((await Client.open(server.port, a.token)).bonus).toBeUndefined();
+  });
+
+  it('при старте у каждого человека списывается ставка 50; победитель забирает ставку проигравшего', async () => {
+    const port = await serve();
+    const a = await Client.signIn(port, '1');
+    const b = await Client.signIn(port, '2');
+    a.autoplay();
+    b.autoplay();
+    a.send({ t: 'find', mode: 'duel' });
+    await a.table();
+    b.send({ t: 'find', mode: 'duel' });
+    // Новый баланс приходит раньше состояния стола с начатой партией.
+    expect((await b.nextAccount()).balance).toBe(950);
+    expect((await b.table()).stake).toBe(50);
+    expect((await a.nextAccount()).balance).toBe(950);
+
+    const final = await a.table((t) => t.status === 'finished');
+    const aWon = final.game!.winner === 0;
+    expect(final.game!.chips).toBe(aWon ? 50 : -50);
+    expect((await b.until((t) => t.status === 'finished')).game!.chips).toBe(aWon ? -50 : 50);
+    expect((await Client.open(port, a.token)).account.balance).toBe(aWon ? 1050 : 950);
+    expect((await Client.open(port, b.token)).account.balance).toBe(aWon ? 950 : 1050);
+  }, 60_000);
+
+  it('ушедший посреди партии теряет ставку', async () => {
+    const port = await serve();
+    const a = await Client.signIn(port, '1');
+    const b = await Client.signIn(port, '2');
+    a.autoplay();
+    a.send({ t: 'find', mode: 'duel' });
+    await a.table();
+    b.send({ t: 'find', mode: 'duel' });
+    await b.table((t) => t.status === 'playing');
+    b.send({ t: 'leave' });
+
+    const final = await a.table((t) => t.status === 'finished');
+    // Аня против двух ботов: выиграла — забрала и ставку Бориса, проиграла — ставки сгорели.
+    expect(final.game!.chips).toBe(final.game!.winner === 0 ? 50 : -50);
+    expect((await Client.open(port, b.token)).account.balance).toBe(950);
+  }, 60_000);
+
+  it('если фишек меньше ставки, за стол не пускают', async () => {
+    const database = join(mkdtempSync(join(tmpdir(), 'blot-')), 'blot.db');
+    const server = await startServer({ port: 0, host: '127.0.0.1', database, timing: FAST, testLogin: true });
+    servers.push(server);
+    const a = await Client.signIn(server.port, '1');
+    const db = new DatabaseSync(database);
+    db.prepare("INSERT INTO ledger (account_id, amount, reason, created_at) SELECT id, -960, 'stake', 0 FROM accounts").run();
+    db.close();
+
+    a.send({ t: 'find', mode: 'duel' });
+    expect(await a.error()).toBe('no-chips');
+    a.send({ t: 'create', mode: 'team' });
+    expect(await a.error()).toBe('no-chips');
   });
 });

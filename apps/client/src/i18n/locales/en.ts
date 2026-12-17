@@ -8,7 +8,6 @@ export const en: Messages = {
     title: 'Blot',
   },
 
-  ranks: { '7': '7', '8': '8', '9': '9', '10': '10', J: 'J', Q: 'Q', K: 'K', A: 'A' },
   suits: { S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' },
   card: '{rank} of {suit}',
 
@@ -86,10 +85,6 @@ export const en: Messages = {
     offline: 'offline',
     start: 'Start with bots',
     leave: 'Leave',
-    nameTitle: 'What is your name?',
-    namePlaceholder: 'Name',
-    play: 'Play',
-    back: 'Back',
     leaveTitle: 'Leave the game?',
     leaveNote: 'A bot will finish it for you.',
     stay: 'Stay',
@@ -103,8 +98,41 @@ export const en: Messages = {
       'not-host': 'Only the table creator can start',
       'not-at-table': 'You are not at a table',
       'illegal-move': 'You cannot make that move now',
+      'login-failed': 'Could not sign in',
+      'login-taken': 'This sign-in is already linked to another profile',
+      'no-chips': 'Not enough chips for the stake',
       internal: 'Server error',
     },
+  },
+
+  money: {
+    balance: 'Chips: {n}',
+    stake: 'Stake: {stake} · you have {balance}',
+    bonus: 'Daily bonus: +{n}',
+    noChips: 'Not enough chips for the stake ({stake}). You get a +{bonus} bonus every day.',
+    won: 'Won: +{n}',
+    lost: 'Lost: −{n}',
+    even: 'Stake returned',
+  },
+
+  login: {
+    prompt: 'Sign in to play',
+    with: 'Sign in with {provider}',
+    soon: 'Sign-in with Google and Telegram is coming soon',
+    pickTitle: 'Choose an account',
+    pickNote: 'Test sign-in: a stand-in for {provider}. Real sign-in will work once the server has a domain.',
+    cancel: 'Cancel',
+  },
+
+  profile: {
+    title: 'Profile',
+    name: 'Name',
+    save: 'Save',
+    signedIn: 'Sign in the same way on any device to open this profile.',
+    link: 'Link {provider}',
+    linked: '{provider} linked',
+    logout: 'Sign out',
+    back: 'Back',
   },
 
   menu: {

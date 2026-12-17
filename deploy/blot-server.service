@@ -1,0 +1,23 @@
+# Блот — сервер сетевой игры. На хостинге: /etc/systemd/system/blot-server.service.
+# Снаружи доступен через nginx (location = /ws -> 127.0.0.1:8091).
+# При остановке (systemctl restart/stop) сохраняет столы в STATE_FILE, при запуске поднимает их обратно,
+# поэтому обновление не сбрасывает партии. Профили — в базе DB_FILE. StateDirectory даёт службе
+# каталог /var/lib/blot для записи. NODE_ENV=production выключает тестовый вход.
+[Unit]
+Description=Blot online game server
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning /opt/blot/server/server.cjs
+Environment=PORT=8091 HOST=127.0.0.1 NODE_ENV=production STATE_FILE=/var/lib/blot/state.json DB_FILE=/var/lib/blot/blot.db
+StateDirectory=blot
+Restart=always
+RestartSec=2
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

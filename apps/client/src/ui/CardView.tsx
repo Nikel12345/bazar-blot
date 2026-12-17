@@ -8,11 +8,11 @@ interface CardViewProps {
   className?: string;
 }
 
-/** Лицевая сторона карты: достоинство и масть в углу, крупная масть внизу справа. */
+/** Лицевая сторона карты: достоинство (латиницей на всех языках: J Q K A) и масть в углу, крупная масть внизу справа. */
 export function CardView({ card, className = '' }: CardViewProps) {
   const { m } = useI18n();
   const color = isRed(card.suit) ? 'red' : 'black';
-  const rank = m.ranks[card.rank];
+  const rank = card.rank;
   const suit = SUIT_SYMBOL[card.suit];
   return (
     <div className={`card ${color} ${className}`} aria-label={format(m.card, { rank, suit: m.suits[card.suit] })}>

@@ -104,7 +104,7 @@ export function GameScreen({ game, names, offline, turnDeadline, clone, canResta
       </div>
 
       {matchOver && matchOverOpen && (
-        <MatchOverModal winner={game.winner!} scores={game.scores} onNewGame={startNewGame} />
+        <MatchOverModal winner={game.winner!} scores={game.scores} chips={game.chips} onNewGame={startNewGame} />
       )}
       {menuOpen && (
         <Menu

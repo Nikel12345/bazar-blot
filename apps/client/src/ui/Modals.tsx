@@ -67,10 +67,12 @@ function RoundLines({ result, view, team }: { result: DealResult; view: PlayerVi
 interface MatchOverModalProps {
   winner: Team;
   scores: Pair;
+  /** Сетевая игра: выигрыш (+) или проигрыш (−) в фишках. */
+  chips?: number | null;
   onNewGame: () => void;
 }
 
-export function MatchOverModal({ winner, scores, onNewGame }: MatchOverModalProps) {
+export function MatchOverModal({ winner, scores, chips, onNewGame }: MatchOverModalProps) {
   const { m } = useI18n();
   const won = winner === 0;
   return (
@@ -86,6 +88,11 @@ export function MatchOverModal({ winner, scores, onNewGame }: MatchOverModalProp
             <b>{scores[1]}</b> {m.teams[1]}
           </span>
         </div>
+        {chips != null && (
+          <div className={`match-chips ${chips > 0 ? 'won' : chips < 0 ? 'lost' : ''}`}>
+            {chips > 0 ? format(m.money.won, { n: chips }) : chips < 0 ? format(m.money.lost, { n: -chips }) : m.money.even}
+          </div>
+        )}
         <button className="btn-primary" onClick={onNewGame} autoFocus>
           {m.menu.newGame}
         </button>

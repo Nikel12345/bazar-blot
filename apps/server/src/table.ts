@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import {
   IllegalActionError,
   SEATS,
@@ -10,13 +10,25 @@ import {
   partnerOf,
   shuffle,
   startNextDeal,
+  teamOf,
   type Action,
   type MatchState,
   type Seat,
+  type Team,
 } from '@blot/engine';
 import { DEFAULT_RULES, chooseAction, type CloneRules } from '@blot/bots';
-import { TURN_TIME, type ErrorCode, type Move, type SeatInfo, type TableMode, type TableState, type TableStatus } from '@blot/protocol';
-import type { Player } from './players';
+import {
+  STAKE,
+  TURN_TIME,
+  type Move,
+  type SeatInfo,
+  type TableMode,
+  type TableState,
+  type TableStatus,
+} from '@blot/protocol';
+import type { Player } from './accounts';
+import type { Bank } from './bank';
+import { PlayerError } from './errors';
 
 /** Паузы в миллисекундах. Ходы ботов — как в игре на устройстве (DELAY в useLocalGame). */
 export interface Timing {
@@ -30,6 +42,8 @@ export interface Timing {
   result: number;
   /** Время на ход живого игрока; вышло — за него ходит бот. */
   turn: number;
+  /** Связь пропала: столько ждём, что игрок вернётся (например, после перезапуска сервера), прежде чем за него сходит бот. */
+  grace: number;
   /** Стол, где никого нет в сети, закрывается через это время. */
   idle: number;
 }
@@ -42,24 +56,33 @@ export const TIMING: Timing = {
   redeal: 1300,
   result: 4500,
   turn: TURN_TIME,
+  grace: 5000,
   idle: 10 * 60_000,
 };
-
-/** Ошибка для игрока: клиент показывает её по коду на своём языке. */
-export class TableError extends Error {
-  override name = 'TableError';
-
-  constructor(readonly code: ErrorCode) {
-    super(code);
-  }
-}
 
 export interface TableEvents {
   change(table: Table): void;
   close(table: Table): void;
 }
 
-type Occupant = { kind: 'bot' } | { kind: 'human'; player: Player; online: boolean };
+type Occupant = { kind: 'bot' } | { kind: 'human'; player: Player; online: boolean; offlineSince: number };
+
+/** Стол в снимке (при перезапуске сервера): вместо игроков — их id, игроки сохраняются отдельно. */
+export interface TableSnapshot {
+  code: string;
+  mode: TableMode;
+  listed: boolean;
+  status: TableStatus;
+  hostId: string | null;
+  seats: ({ kind: 'bot' } | { kind: 'human'; playerId: string } | null)[];
+  match: MatchState | null;
+  moves: number;
+  /** Сколько оставалось времени на ход, если шёл таймер. */
+  turnLeft: number | null;
+  /** Партия (для журнала фишек) и кто за неё поставил. */
+  matchId: string | null;
+  paid: string[];
+}
 
 /**
  * Места для людей в порядке рассадки. Вдвоём на двое второй садится в пару к первому,
@@ -101,6 +124,11 @@ export class Table {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
   private closed = false;
+  private matchId: string | null = null;
+  /** Кто поставил на эту партию; ушедший остаётся здесь, но выигрыша не получит. */
+  private paid = new Set<string>();
+  /** Чем закончилась партия для поставивших: сколько фишек вернулось. */
+  private readonly payouts = new Map<string, number>();
 
   /** listed — стол виден в поиске; стол, созданный по коду, туда не попадает. */
   constructor(
@@ -109,8 +137,57 @@ export class Table {
     readonly listed: boolean,
     private readonly timing: Timing,
     private readonly events: TableEvents,
+    private readonly bank: Bank,
   ) {
     for (const seat of SEATS) if (!HUMAN_SEATS[mode].includes(seat)) this.seats[seat] = { kind: 'bot' };
+  }
+
+  /** Стол из снимка. Все люди пока не в сети: партия ждёт, пока они переподключатся. */
+  static restore(
+    saved: TableSnapshot,
+    players: ReadonlyMap<string, Player>,
+    timing: Timing,
+    events: TableEvents,
+    bank: Bank,
+  ): Table {
+    const table = new Table(saved.code, saved.mode, saved.listed, timing, events, bank);
+    const now = Date.now();
+    saved.seats.forEach((seat, i) => {
+      if (seat?.kind !== 'human') {
+        table.seats[i] = seat;
+        return;
+      }
+      const player = players.get(seat.playerId);
+      if (!player) throw new Error(`в снимке нет игрока ${seat.playerId}`);
+      table.seats[i] = { kind: 'human', player, online: false, offlineSince: now };
+    });
+    table.status = saved.status;
+    table.hostId = saved.hostId;
+    table.match = saved.match;
+    table.moves = saved.moves;
+    table.matchId = saved.matchId;
+    table.paid = new Set(saved.paid);
+    if (saved.turnLeft !== null) table.deadline = { moves: saved.moves, at: now + saved.turnLeft };
+    // Снимок от несовместимой версии движок не прочитает — такой стол не восстанавливаем.
+    if (table.match) for (const seat of SEATS) getPlayerView(table.match.deal, seat);
+    table.schedule();
+    return table;
+  }
+
+  snapshot(): TableSnapshot {
+    return {
+      code: this.code,
+      mode: this.mode,
+      listed: this.listed,
+      status: this.status,
+      hostId: this.hostId,
+      seats: this.seats.map((o) => (o?.kind === 'human' ? { kind: 'human', playerId: o.player.id } : o)),
+      match: this.match,
+      moves: this.moves,
+      turnLeft: this.deadline?.moves === this.moves ? Math.max(0, this.deadline.at - Date.now()) : null,
+      matchId: this.matchId,
+      paid: [...this.paid],
+    };
   }
 
   players(): Player[] {
@@ -129,10 +206,10 @@ export class Table {
   /** Сесть на первое свободное место. Когда все места для людей заняты, партия начинается сама. */
   join(player: Player): void {
     if (this.seatOf(player.id) !== null) return;
-    if (this.status === 'playing') throw new TableError('started');
+    if (this.status === 'playing') throw new PlayerError('started');
     const seat = HUMAN_SEATS[this.mode].find((s) => this.isFree(s));
-    if (seat === undefined) throw new TableError('full');
-    this.seats[seat] = { kind: 'human', player, online: true };
+    if (seat === undefined) throw new PlayerError('full');
+    this.seats[seat] = { kind: 'human', player, online: true, offlineSince: 0 };
     this.hostId ??= player.id;
     if (this.status === 'lobby' && !this.hasFreeSeat()) this.begin();
     else this.changed();
@@ -140,9 +217,9 @@ export class Table {
 
   sit(playerId: string, seat: Seat): void {
     const from = this.mustSeat(playerId);
-    if (this.status === 'playing') throw new TableError('started');
+    if (this.status === 'playing') throw new PlayerError('started');
     if (from === seat) return;
-    if (!this.isFree(seat)) throw new TableError('seat-taken');
+    if (!this.isFree(seat)) throw new PlayerError('seat-taken');
     this.seats[seat] = this.seats[from];
     this.seats[from] = null;
     this.changed();
@@ -163,18 +240,26 @@ export class Table {
     const occupant = this.seats[this.mustSeat(playerId)];
     if (occupant?.kind !== 'human') return;
     occupant.online = online;
+    if (!online) occupant.offlineSince = Date.now();
     this.changed();
   }
 
   /** Начать, не дожидаясь остальных: пустые места займут боты. */
   start(playerId: string): void {
     this.mustSeat(playerId);
-    if (playerId !== this.hostId) throw new TableError('not-host');
-    if (this.status === 'playing') throw new TableError('started');
+    if (playerId !== this.hostId) throw new PlayerError('not-host');
+    if (this.status === 'playing') throw new PlayerError('started');
     this.begin();
   }
 
+  /** Партия начинается: каждый человек ставит STAKE (не хватает хоть у одного — не начинается). */
   private begin(): void {
+    const humans = this.players();
+    const matchId = randomUUID();
+    this.bank.charge(humans, STAKE, matchId);
+    this.matchId = matchId;
+    this.paid = new Set(humans.map((player) => player.id));
+    this.payouts.clear();
     for (const seat of SEATS) this.seats[seat] ??= { kind: 'bot' };
     this.match = createMatch(newDeck(), { firstDealer: randomInt(4) as Seat });
     this.status = 'playing';
@@ -186,7 +271,7 @@ export class Table {
 
   move(playerId: string, move: Move): void {
     const seat = this.mustSeat(playerId);
-    if (this.status !== 'playing') throw new TableError('illegal-move');
+    if (this.status !== 'playing') throw new PlayerError('illegal-move');
     this.apply({ ...move, seat });
   }
 
@@ -199,6 +284,7 @@ export class Table {
       status: this.status,
       seat,
       host: this.seatOf(this.hostId!)!,
+      stake: STAKE,
       seats: this.seats.map(seatInfo),
       game: match && {
         view: getPlayerView(match.deal, seat),
@@ -207,6 +293,7 @@ export class Table {
         dealNumber: match.dealNumber,
         winner: match.winner,
         turnTimeLeft: this.turnTimeLeft(),
+        chips: this.payouts.has(playerId) ? this.payouts.get(playerId)! - STAKE : null,
       },
     };
   }
@@ -214,9 +301,14 @@ export class Table {
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    this.stop();
+    this.events.close(this);
+  }
+
+  /** Остановить таймеры, ничего не сообщая игрокам: сервер выключается, стол уже в снимке. */
+  stop(): void {
     clearTimeout(this.timer);
     clearTimeout(this.idleTimer);
-    this.events.close(this);
   }
 
   /** Место для человека свободно, если на нём никого; между партиями — и если там бот. */
@@ -228,7 +320,7 @@ export class Table {
 
   private mustSeat(playerId: string): Seat {
     const seat = this.seatOf(playerId);
-    if (seat === null) throw new TableError('not-at-table');
+    if (seat === null) throw new PlayerError('not-at-table');
     return seat;
   }
 
@@ -238,14 +330,34 @@ export class Table {
     try {
       next = applyMatchAction(prev, action);
     } catch (error) {
-      if (error instanceof IllegalActionError) throw new TableError('illegal-move');
+      if (error instanceof IllegalActionError) throw new PlayerError('illegal-move');
       throw error;
     }
     this.match = next;
     this.moves++;
     if (closesTrick(prev, next)) this.pauseUntil = Date.now() + this.timing.trick;
-    if (next.winner !== null) this.status = 'finished';
+    if (next.winner !== null) {
+      this.status = 'finished';
+      this.settle(next.winner);
+    }
     this.changed();
+  }
+
+  /**
+   * Ставки людей делят люди выигравшей команды, которые поставили и досидели до конца.
+   * Бот ставку не делал и выигрыша не получает; если среди победителей людей нет, ставки сгорают.
+   */
+  private settle(winner: Team): void {
+    const winners = this.seats.flatMap((o, seat) =>
+      o?.kind === 'human' && teamOf(seat as Seat) === winner && this.paid.has(o.player.id) ? [o.player] : [],
+    );
+    const share = winners.length > 0 ? Math.floor((this.paid.size * STAKE) / winners.length) : 0;
+    for (const id of this.paid) this.payouts.set(id, 0);
+    for (const player of winners) {
+      this.bank.credit(player, share, this.matchId!);
+      this.payouts.set(player.id, share);
+    }
+    this.paid.clear();
   }
 
   private nextDeal(): void {
@@ -308,7 +420,8 @@ export class Table {
         : mustDecideDeclaration(match.deal, seat)
           ? this.timing.declare
           : this.timing.play;
-    this.after(pause + think, () => this.autoMove(seat));
+    const grace = occupant.kind === 'human' ? occupant.offlineSince + this.timing.grace - Date.now() : 0;
+    this.after(Math.max(pause + think, grace), () => this.autoMove(seat));
   }
 
   private after(ms: number, run: () => void): void {
