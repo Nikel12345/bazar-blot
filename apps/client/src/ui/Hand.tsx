@@ -1,6 +1,6 @@
 import { useRef, useState, type CSSProperties } from 'react';
 import { cardId, type Action, type Card, type PlayerView } from '@blot/engine';
-import { HUMAN, type TrickHold } from '../game/useLocalGame';
+import { HUMAN, type TrickHold } from '../game/game';
 import { sortHand } from '../game/viewHelpers';
 import { CardView } from './CardView';
 

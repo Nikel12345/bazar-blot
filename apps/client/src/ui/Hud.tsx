@@ -1,13 +1,13 @@
-import type { Card, MatchState, PlayerView } from '@blot/engine';
+import type { Card, Pair, PlayerView } from '@blot/engine';
 import { SUIT_SYMBOL, bidLabel, isRed } from '../game/labels';
-import type { TrickHold } from '../game/useLocalGame';
+import type { TrickHold } from '../game/game';
 import { POSITION, dealPoints, lastTrick } from '../game/viewHelpers';
 import { format } from '../i18n/format';
 import { useI18n } from '../i18n/I18nProvider';
 import { ContractMark } from './Table';
 
 interface ScoreboardProps {
-  match: MatchState;
+  scores: Pair;
   view: PlayerView;
   hold: TrickHold | null;
 }
@@ -16,21 +16,21 @@ interface ScoreboardProps {
  * Справа вверху: счёт матча «Мы / Они», под ним очки этой раздачи (растут по мере взяток),
  * ниже — плашка заказа.
  */
-export function Scoreboard({ match, view, hold }: ScoreboardProps) {
+export function Scoreboard({ scores, view, hold }: ScoreboardProps) {
   const { m } = useI18n();
   const contract = view.contract;
   const points = dealPoints(view, hold);
   return (
     <div className="hud-right">
       <div className="scoreboard">
-        <div className="score-row" aria-label={format(m.hud.scoreAria, { we: match.scores[0], they: match.scores[1] })}>
+        <div className="score-row" aria-label={format(m.hud.scoreAria, { we: scores[0], they: scores[1] })}>
           <div className="score-cell">
             <span className="score-label">{m.teams[0]}</span>
-            <span className="score-value">{match.scores[0]}</span>
+            <span className="score-value">{scores[0]}</span>
           </div>
           <div className="score-cell">
             <span className="score-label">{m.teams[1]}</span>
-            <span className="score-value">{match.scores[1]}</span>
+            <span className="score-value">{scores[1]}</span>
           </div>
         </div>
         {contract && (

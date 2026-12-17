@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { type Action, type BidValue, type PlayerView, type Strain } from '@blot/engine';
 import { strainLabel } from '../game/labels';
-import { HUMAN } from '../game/useLocalGame';
+import { HUMAN } from '../game/game';
 import { useI18n } from '../i18n/I18nProvider';
 
 type BidAction = Extract<Action, { type: 'bid' }>;

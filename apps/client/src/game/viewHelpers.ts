@@ -14,7 +14,7 @@ import {
 } from '@blot/engine';
 import type { Messages } from '../i18n/locales';
 import { callLabel } from './labels';
-import type { TrickHold } from './useLocalGame';
+import type { TrickHold } from './game';
 
 export type Position = 'bottom' | 'left' | 'top' | 'right';
 

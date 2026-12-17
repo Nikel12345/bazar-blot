@@ -1,15 +1,15 @@
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { cardId, type Card, type Contract, type PlayerView, type Seat, type Trick } from '@blot/engine';
+import { TURN_TIME } from '@blot/protocol';
 import { strainLabel } from '../game/labels';
-import { HUMAN, type TrickHold } from '../game/useLocalGame';
+import { HUMAN, type TrickHold } from '../game/game';
 import { POSITION, seatBubble } from '../game/viewHelpers';
 import { format } from '../i18n/format';
 import { useI18n } from '../i18n/I18nProvider';
 import { CardView } from './CardView';
 
-/** Аватар: у ботов — первая буква имени, у вас — силуэт. */
-function Avatar({ seat }: { seat: Seat }) {
-  const { m } = useI18n();
+/** Аватар: у остальных — первая буква имени, у вас — силуэт. */
+export function Avatar({ seat, name }: { seat: Seat; name: string }) {
   return (
     <div className={`avatar seat-${seat}`}>
       {seat === HUMAN ? (
@@ -18,10 +18,17 @@ function Avatar({ seat }: { seat: Seat }) {
           <path d="M5.5 37c1.6-8.6 7.4-13 14.5-13s12.9 4.4 14.5 13z" />
         </svg>
       ) : (
-        m.seats[seat][0]
+        name[0]
       )}
     </div>
   );
+}
+
+/** Полоска времени на ход под табличкой; тает до нуля к моменту deadline. */
+function TurnTimer({ deadline }: { deadline: number }) {
+  const [left] = useState(() => Math.max(0, deadline - Date.now()));
+  const style = { '--left': `${left}ms`, '--from': Math.min(1, left / TURN_TIME) } as CSSProperties;
+  return <div className="turn-timer" style={style} />;
 }
 
 /** Овальный стол: деревянный борт, сукно, тиснёная надпись BLOT в центре (на всех языках одна). */
@@ -56,6 +63,9 @@ export function ContractMark({ contract }: { contract: Contract }) {
 interface SeatPanelProps {
   view: PlayerView;
   seat: Seat;
+  name: string;
+  offline: boolean;
+  turnDeadline: number | null;
   trick: Trick | null;
   trickIndex: number;
 }
@@ -64,7 +74,7 @@ interface SeatPanelProps {
  * Место игрока: аватар, табличка с именем, реплика. Чей ход — у того пульсирует аватар
  * и светится табличка. У заказавшего — значок заказа, в торге у первого игрока — «1».
  */
-export function SeatPanel({ view, seat, trick, trickIndex }: SeatPanelProps) {
+export function SeatPanel({ view, seat, name, offline, turnDeadline, trick, trickIndex }: SeatPanelProps) {
   const { m } = useI18n();
   const position = POSITION[seat];
   const active = view.turn === seat && (view.phase === 'bidding' || view.phase === 'playing');
@@ -72,9 +82,9 @@ export function SeatPanel({ view, seat, trick, trickIndex }: SeatPanelProps) {
   const contract = view.contract?.declarer === seat ? view.contract : null;
 
   return (
-    <div className={`seat ${position} ${active ? 'active' : ''}`}>
+    <div className={`seat ${position} ${active ? 'active' : ''} ${offline ? 'offline' : ''}`}>
       <div className="avatar-wrap">
-        <Avatar seat={seat} />
+        <Avatar seat={seat} name={name} />
         {view.phase === 'bidding' && seat === view.firstPlayer && (
           <span className="first-badge" title={m.hud.firstPlayer}>
             1
@@ -82,7 +92,9 @@ export function SeatPanel({ view, seat, trick, trickIndex }: SeatPanelProps) {
         )}
       </div>
       <div className="plate">
-        <span className="plate-name">{m.seats[seat]}</span>
+        <span className="plate-name">{name}</span>
+        {offline && <span className="plate-status">{m.online.offline}</span>}
+        {active && turnDeadline !== null && <TurnTimer key={turnDeadline} deadline={turnDeadline} />}
       </div>
       {contract && (
         <div className="contract-badge">
@@ -125,13 +137,14 @@ export function TrickArea({ trick, hold }: TrickAreaProps) {
 
 interface ComboRevealProps {
   view: PlayerView;
+  names: readonly string[];
   hold: TrickHold | null;
   trick: Trick | null;
   trickIndex: number;
 }
 
 /** После первой взятки засчитанные комбинации на миг открываются веером у их владельцев. */
-export function ComboReveal({ view, hold, trick, trickIndex }: ComboRevealProps) {
+export function ComboReveal({ view, names, hold, trick, trickIndex }: ComboRevealProps) {
   const { m } = useI18n();
   const shown = view.shownCombos;
   const visible = hold?.index === 0 || (trickIndex === 1 && (trick?.cards.length ?? 0) === 0);
@@ -150,7 +163,7 @@ export function ComboReveal({ view, hold, trick, trickIndex }: ComboRevealProps)
           key={seat}
           className={`reveal ${POSITION[seat]}`}
           style={{ '--n': cards.length } as CSSProperties}
-          aria-label={format(m.hud.revealAria, { seat: m.seats[seat] })}
+          aria-label={format(m.hud.revealAria, { seat: names[seat] })}
         >
           {cards.map((card, i) => (
             <div key={cardId(card)} className="reveal-card" style={{ '--i': i } as CSSProperties}>

@@ -12,6 +12,7 @@
   "dependencies": {
     "@blot/bots": "*",
     "@blot/engine": "*",
+    "@blot/protocol": "*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

@@ -343,9 +343,14 @@ button:disabled {
   color: #2a1a08;
 }
 
+/* Имя по сети может быть длинным — обрезается многоточием. */
 .plate-name {
+  display: block;
+  max-width: 8.5em;
+  overflow: hidden;
   font-size: 0.92em;
   font-weight: 800;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -1569,6 +1574,255 @@ button:disabled {
   border-top: 1px solid var(--gold-soft);
 }
 
+/* ---------- Главное меню ---------- */
+
+/* В той же рамке, что и стол: золотая надпись BLOT и под ней кнопки. */
+.main-menu {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(24px, 9cqh, 72px);
+  padding: 24px;
+}
+
+.logo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25em;
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5), 0 10px 34px rgba(0, 0, 0, 0.65);
+}
+
+.logo .word {
+  margin-right: -0.3em;
+  color: var(--gold);
+  font-size: clamp(48px, min(17cqh, 17cqw), 128px);
+  letter-spacing: 0.3em;
+}
+
+.logo .suits {
+  margin-right: -0.6em;
+  color: var(--ivory);
+  font-size: clamp(16px, min(5cqh, 5.5cqw), 36px);
+  letter-spacing: 0.6em;
+}
+
+.logo .suits .red {
+  color: #e2575c;
+}
+
+.main-menu-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9em;
+  width: min(19em, 100%);
+  font-size: clamp(14px, min(3cqh, 4.2cqw), 19px);
+}
+
+.main-menu-actions button {
+  position: relative;
+  height: auto;
+  min-height: 3.2em;
+  padding: 0.5em 1em;
+  line-height: 1.15;
+  white-space: normal;
+}
+
+/* ---------- Сетевая игра ---------- */
+
+/* Под именем: «бот», «нет связи». */
+.plate-status {
+  display: block;
+  font-size: 0.72em;
+  font-weight: 700;
+  opacity: 0.7;
+  white-space: nowrap;
+}
+
+.plate.empty {
+  border-style: dashed;
+  background: rgba(20, 13, 9, 0.7);
+  color: rgba(246, 234, 208, 0.6);
+}
+
+.avatar.empty {
+  border-style: dashed;
+  border-color: rgba(236, 204, 160, 0.45);
+  background: rgba(10, 6, 4, 0.45);
+  color: rgba(246, 234, 208, 0.45);
+  box-shadow: none;
+}
+
+.seat.offline .avatar {
+  filter: grayscale(1) brightness(0.7);
+}
+
+/* Время на ход: полоска под табличкой тает к нулю. */
+.turn-timer {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: -7px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.turn-timer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #e36d5a, var(--gold) 35%, #9fe0a8);
+  transform-origin: left;
+  animation: turn-timer var(--left) linear forwards;
+}
+
+@keyframes turn-timer {
+  from {
+    transform: scaleX(var(--from));
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* Лобби: середина стола — режим, что происходит, кнопки. */
+.lobby-center {
+  position: absolute;
+  left: 50%;
+  top: var(--trick-y);
+  z-index: 10;
+  translate: -50% -50%;
+  width: min(21em, 64cqw);
+  padding: 1em 1.2em 1.15em;
+  border: 1px solid var(--gold-line);
+  border-radius: 16px;
+  background: var(--glass);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
+  font-size: calc(var(--ui) * 1.1);
+  text-align: center;
+}
+
+.lobby-center h2 {
+  margin: 0;
+  color: var(--gold);
+  font-family: var(--serif);
+  font-size: 1.45em;
+}
+
+.lobby-note {
+  margin: 0.2em 0 0;
+  font-size: 0.85em;
+  opacity: 0.7;
+}
+
+.lobby-status {
+  margin: 0.8em 0 0;
+  line-height: 1.35;
+}
+
+.lobby-error {
+  margin: 0.7em 0 0;
+  color: #f4a3a3;
+  font-size: 0.85em;
+}
+
+.lobby-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6em;
+  margin-top: 1em;
+}
+
+.lobby-actions button {
+  height: 2.6em;
+  padding: 0 1.2em;
+  font-size: 0.92em;
+}
+
+.lobby-form label {
+  display: block;
+  margin-top: 0.8em;
+}
+
+.lobby-form input {
+  width: 100%;
+  margin-top: 0.6em;
+  padding: 0.55em 0.8em;
+  border: 1px solid var(--gold-line);
+  border-radius: 10px;
+  outline: none;
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--ivory);
+  font: inherit;
+  text-align: center;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.lobby-form input:focus {
+  border-color: var(--gold);
+}
+
+/* Сообщение поверх стола: нет связи, ошибка от сервера. */
+.notice {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 40;
+  translate: -50% 0;
+  max-width: 90%;
+  padding: 0.55em 1.1em;
+  border: 1px solid var(--gold-line);
+  border-radius: 12px;
+  background: var(--glass);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  animation: fade 0.2s ease-out;
+}
+
+.notice.error {
+  border-color: rgba(240, 130, 130, 0.6);
+  color: #f6c2c2;
+}
+
+.dialog {
+  width: min(340px, 100%);
+  padding: 20px;
+  border: 1px solid var(--gold-line);
+  border-radius: 20px;
+  background: linear-gradient(180deg, #4a3229, #2a1c16);
+  text-align: center;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65);
+  animation: pop 0.2s ease-out;
+}
+
+.dialog h2 {
+  margin: 0 0 6px;
+  font-family: var(--serif);
+  font-size: 22px;
+}
+
+.dialog p {
+  margin: 0;
+  opacity: 0.8;
+}
+
+.dialog .lobby-actions button {
+  font-size: 15px;
+}
+
 /* ---------- Портретная раскладка (телефон вертикально) ---------- */
 
 @container app (orientation: portrait) {
@@ -1597,6 +1851,29 @@ button:disabled {
     left: calc(var(--avatar) / 2 + 8px);
     top: 0;
     translate: 0 -50%;
+  }
+
+  /* У соперников по бокам табличка растёт внутрь стола, иначе выходит за край экрана. */
+  .seat.left .plate {
+    translate: calc(var(--avatar) / -2) 0;
+  }
+
+  .seat.right .plate {
+    translate: calc(-100% + var(--avatar) / 2) 0;
+  }
+
+  .seat.left .plate-name,
+  .seat.right .plate-name {
+    max-width: 5.5em;
+  }
+
+  /* Справа от партнёра — табло счёта. */
+  .seat.top .plate-name {
+    max-width: 4.5em;
+  }
+
+  .lobby-center {
+    width: min(21em, 56cqw);
   }
 
   .seat.top .bubble {

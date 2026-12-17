@@ -97,20 +97,23 @@ export function MatchOverModal({ winner, scores, onNewGame }: MatchOverModalProp
 interface MenuProps {
   target: number;
   dealNumber: number;
-  onNewGame: () => void;
-  onCloneSettings: () => void;
+  /** Пункты «Новая игра» и «Настройка клона» есть только в игре с ботами. */
+  onNewGame?: () => void;
+  onCloneSettings?: () => void;
+  onMainMenu: () => void;
   onClose: () => void;
 }
 
 /** Меню. Выбор языка показывается, когда в игре больше одного языка. */
-export function Menu({ target, dealNumber, onNewGame, onCloneSettings, onClose }: MenuProps) {
+export function Menu({ target, dealNumber, onNewGame, onCloneSettings, onMainMenu, onClose }: MenuProps) {
   const { m, locale, setLocale } = useI18n();
   return (
     <div className="menu-backdrop" onClick={onClose}>
       <div className="menu" onClick={(e) => e.stopPropagation()}>
         <div className="menu-caption">{format(m.menu.match, { target, n: dealNumber })}</div>
-        <button onClick={onNewGame}>{m.menu.newGame}</button>
-        <button onClick={onCloneSettings}>{m.clone.title}</button>
+        {onNewGame && <button onClick={onNewGame}>{m.menu.newGame}</button>}
+        {onCloneSettings && <button onClick={onCloneSettings}>{m.clone.title}</button>}
+        <button onClick={onMainMenu}>{m.menu.mainMenu}</button>
         {LOCALE_CODES.length > 1 && (
           <div className="menu-langs" role="group" aria-label={m.menu.language}>
             <span className="menu-langs-title">{m.menu.language}</span>
