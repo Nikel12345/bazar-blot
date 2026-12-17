@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { bidBalls, type Action, type BidValue, type PlayerView, type Strain } from '@blot/engine';
+import { type Action, type BidValue, type PlayerView, type Strain } from '@blot/engine';
 import { strainLabel } from '../game/labels';
 import { HUMAN } from '../game/useLocalGame';
 import { useI18n } from '../i18n/I18nProvider';
@@ -29,12 +29,14 @@ function BidPanelBody({ view, act }: Props) {
   const numbers = [...new Set(bids.flatMap((b) => (typeof b.value === 'number' ? [b.value] : [])))].sort((a, b) => a - b);
   const capotAllowed = bids.some((b) => b.value === 'capot');
   const [strain, setStrain] = useState<Strain | null>(view.bidding.high?.strain ?? null);
-  const [value, setValue] = useState<BidValue | null>(numbers[0] ?? (capotAllowed ? 'capot' : null));
+  const [index, setIndex] = useState(0);
+  const [capot, setCapot] = useState(numbers.length === 0 && capotAllowed);
+  const value: BidValue | null = capot ? 'capot' : (numbers[index] ?? null);
 
-  const index = typeof value === 'number' ? numbers.indexOf(value) : -1;
+  // Число листается кнопками − и +, капут — отдельная кнопка: он старше любого числа.
   const step = (delta: number) => {
-    if (value === 'capot') setValue(delta < 0 ? (numbers[numbers.length - 1] ?? 'capot') : 'capot');
-    else if (numbers[index + delta] !== undefined) setValue(numbers[index + delta]);
+    if (capot) setCapot(false);
+    else setIndex((i) => Math.min(Math.max(i + delta, 0), numbers.length - 1));
   };
   const submit = () => {
     if (strain && value !== null) act({ type: 'bid', seat: HUMAN, value, strain });
@@ -56,24 +58,29 @@ function BidPanelBody({ view, act }: Props) {
         ))}
       </div>
       <div className="bid-row">
-        <button className="bid-step" aria-label={m.bidding.less} disabled={value === null || index === 0} onClick={() => step(-1)}>
+        <button
+          className="bid-step"
+          aria-label={m.bidding.less}
+          disabled={numbers.length === 0 || (!capot && index === 0)}
+          onClick={() => step(-1)}
+        >
           −
         </button>
-        <div className="bid-value">{value === null ? '' : bidBalls(value)}</div>
+        <div className="bid-value">{value === null ? '' : value === 'capot' ? m.bids.capotShort : value}</div>
         <button
           className="bid-step"
           aria-label={m.bidding.more}
-          disabled={value === null || value === 'capot' || (index === numbers.length - 1 && !capotAllowed)}
+          disabled={numbers.length === 0 || (!capot && index === numbers.length - 1)}
           onClick={() => step(1)}
         >
           +
         </button>
         <button
-          className={`bid-capot ${value === 'capot' ? 'selected' : ''}`}
+          className={`bid-capot ${capot ? 'selected' : ''}`}
           title={m.bids.capot}
-          aria-pressed={value === 'capot'}
-          disabled={!capotAllowed}
-          onClick={() => setValue(value === 'capot' ? (numbers[0] ?? 'capot') : 'capot')}
+          aria-pressed={capot}
+          disabled={!capotAllowed || (capot && numbers.length === 0)}
+          onClick={() => setCapot(!capot)}
         >
           {m.bids.capotShort}
         </button>

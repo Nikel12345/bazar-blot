@@ -1,5 +1,4 @@
-import type { BidValue, Call, Combination, Strain, Suit } from '@blot/engine';
-import { format } from '../i18n/format';
+import type { BidValue, Call, Strain, Suit } from '@blot/engine';
 import type { Messages } from '../i18n/locales';
 
 /** ︎ просит показывать масть текстом, а не цветным эмодзи (iOS, Android). */
@@ -31,16 +30,4 @@ export function bidLabel(m: Messages, value: BidValue, strain: Strain): string {
 
 export function callLabel(m: Messages, call: Call): string {
   return call.type === 'bid' ? bidLabel(m, call.value, call.strain) : m.calls[call.type];
-}
-
-export function comboLabel(m: Messages, combo: Combination): string {
-  if (combo.kind === 'kare') return format(m.combos.kare, { ranks: m.ranksPlural[combo.top] });
-  const first = combo.cards[0];
-  const last = combo.cards[combo.cards.length - 1];
-  return format(m.combos.sequence, {
-    name: m.combos.names[combo.kind],
-    suit: SUIT_SYMBOL[combo.suit!],
-    from: m.ranks[first.rank],
-    to: m.ranks[last.rank],
-  });
 }

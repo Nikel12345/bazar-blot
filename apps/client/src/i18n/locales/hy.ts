@@ -9,21 +9,9 @@ export const hy: Messages = {
 
   app: {
     title: 'Բլոտ',
-    emblem: 'ԲԼՈՏ',
   },
 
   ranks: { '7': '7', '8': '8', '9': '9', '10': '10', J: 'J', Q: 'Q', K: 'K', A: 'A' },
-  /** После числительного существительное стоит в единственном числе: «Չորս տուզ». */
-  ranksPlural: {
-    '7': 'յոթնոց',
-    '8': 'ութնոց',
-    '9': 'իննոց',
-    '10': 'տասնոց',
-    J: 'վալետ',
-    Q: 'դամա',
-    K: 'թագավոր',
-    A: 'տուզ',
-  },
   suits: { S: 'ղառ', H: 'սիրտ', D: 'քյափ', C: 'խաչ' },
   card: '{rank} {suit}',
 
@@ -33,16 +21,14 @@ export const hy: Messages = {
   bids: {
     capot: 'Կապուտ',
     capotShort: 'ԿՊ',
-    noTrump: 'ԱՀ',
+    noTrump: 'A',
     noTrumpFull: 'Առանց հաղթաթղթի',
   },
   calls: { pass: 'Պաս', contra: 'Կոնտր!', recontra: 'Ռեկոնտր!' },
   doubling: { contra: 'կոնտր', recontra: 'ռեկոնտր' },
   doublingMark: { contra: 'Կ', recontra: 'ՌԿ' },
   combos: {
-    names: { terz: 'Տերց', fifty: '50', hundred: '100', kare: 'Կարե' },
-    sequence: '{name} {suit} {from}–{to}',
-    kare: 'Չորս {ranks}',
+    names: { terz: 'Տերց', fifty: '50', hundred: '100', kare: '4 թուղթ' },
   },
   announce: { blot: 'Բլոտ!', reblot: 'Ռեբլոտ!' },
 

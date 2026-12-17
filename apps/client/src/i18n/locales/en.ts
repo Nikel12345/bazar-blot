@@ -6,20 +6,9 @@ export const en: Messages = {
 
   app: {
     title: 'Blot',
-    emblem: 'BLOT',
   },
 
   ranks: { '7': '7', '8': '8', '9': '9', '10': '10', J: 'J', Q: 'Q', K: 'K', A: 'A' },
-  ranksPlural: {
-    '7': 'sevens',
-    '8': 'eights',
-    '9': 'nines',
-    '10': 'tens',
-    J: 'jacks',
-    Q: 'queens',
-    K: 'kings',
-    A: 'aces',
-  },
   suits: { S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' },
   card: '{rank} of {suit}',
 
@@ -29,7 +18,7 @@ export const en: Messages = {
   bids: {
     capot: 'Capot',
     capotShort: 'CAP',
-    noTrump: 'NT',
+    noTrump: 'A',
     noTrumpFull: 'No trumps',
   },
   calls: { pass: 'Pass', contra: 'Contra!', recontra: 'Recontra!' },
@@ -37,8 +26,6 @@ export const en: Messages = {
   doublingMark: { contra: 'C', recontra: 'RC' },
   combos: {
     names: { terz: 'Terz', fifty: '50', hundred: '100', kare: 'Four of a kind' },
-    sequence: '{name} {suit} {from}–{to}',
-    kare: 'Four {ranks}',
   },
   announce: { blot: 'Blot!', reblot: 'Reblot!' },
 

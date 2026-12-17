@@ -24,15 +24,14 @@ function Avatar({ seat }: { seat: Seat }) {
   );
 }
 
-/** Овальный стол: деревянный борт, сукно, тиснёная эмблема в центре. */
+/** Овальный стол: деревянный борт, сукно, тиснёная надпись BLOT в центре (на всех языках одна). */
 export function TableFelt() {
-  const { m } = useI18n();
   return (
     <div className="rail">
       <div className="felt">
         <div className="emblem" aria-hidden="true">
           <span className="suits">♠&#xFE0E; ♥&#xFE0E;</span>
-          <span className="word">{m.app.emblem}</span>
+          <span className="word">BLOT</span>
           <span className="suits">♦&#xFE0E; ♣&#xFE0E;</span>
         </div>
       </div>

@@ -5,10 +5,10 @@ import { DEAL_A, bid, pass } from './helpers';
 const fresh = (): DealState => dealFromHands(3, DEAL_A); // первым торгуется место 0
 
 describe('торг', () => {
-  it('начинает игрок после сдающего; доступны пас и заявки 8…16 и капут в 5 видах', () => {
+  it('начинает игрок после сдающего; доступны пас и заявки 8…99 и капут в 5 видах', () => {
     const deal = fresh();
     expect(deal.turn).toBe(0);
-    expect(legalActions(deal, 0)).toHaveLength(1 + 10 * 5);
+    expect(legalActions(deal, 0)).toHaveLength(1 + (92 + 1) * 5);
     expect(legalActions(deal, 1)).toEqual([]);
   });
 
