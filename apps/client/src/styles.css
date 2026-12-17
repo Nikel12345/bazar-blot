@@ -13,13 +13,7 @@
   /* Мелкое зерно для сукна и стен (рисуется SVG-фильтром, без картинок). */
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 
-  /* Размеры подстраиваются под экран: телефон, планшет, ПК. */
-  --card-w: clamp(50px, min(19vw, 10.5vh), 108px);
-  --trick-w: clamp(44px, min(16vw, 9vh), 100px);
-  --back-w: clamp(14px, min(4.6vw, 3.2vh), 28px);
-  --avatar: clamp(38px, min(11.5vw, 6.2vh), 64px);
-
-  /* Рамка игры: отступ от краёв экрана и скругление. */
+    /* Рамка игры: отступ от краёв экрана и скругление. */
   --frame-gap: clamp(6px, calc(4vmin - 8px), 40px);
   --frame-radius: clamp(14px, 2vmin, 20px);
 
@@ -82,11 +76,9 @@ button:disabled {
   width: 100%;
   max-width: 1180px;
   height: 100%;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
-  overflow: hidden;
-  container-type: inline-size;
+  /* clip, а не hidden: рука выходит за нижний край, и прокрутка к кнопке не должна сдвигать стол. */
+  overflow: clip;
+  container: app / size;
   border: 1px solid rgba(236, 204, 160, 0.34);
   border-radius: var(--frame-radius);
   background:
@@ -100,126 +92,64 @@ button:disabled {
     inset 0 1px 0 rgba(255, 235, 200, 0.12);
 }
 
-.topbar {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 8px 2px 10px;
-}
+/*
+ * Сцена: всё на столе расставлено в процентах её размеров. Размеры — от высоты и ширины рамки
+ * (cqh, cqw), поэтому одна раскладка годится и для телефона боком, и для ПК.
+ * Альбомная раскладка — по умолчанию, портретная — ниже, в @container app (orientation: portrait).
+ */
+.stage {
+  /* Размеры */
+  --avatar: clamp(34px, min(12.5cqh, 7.5cqw), 84px);
+  --card-w: clamp(46px, min(25cqh, 13.5cqw), 170px);
+  --trick-w: clamp(38px, min(16.5cqh, 9.5cqw), 118px);
+  --mini-w: clamp(15px, min(5cqh, 2.3cqw), 26px);
+  /* Шрифт панелей: всё в em растёт вместе с ним. */
+  --ui: clamp(11px, min(2.4cqh, 1.35cqw), 16px);
 
-.scoreboard {
-  display: flex;
-  overflow: hidden;
-  border: 1px solid var(--gold-line);
-  border-radius: 12px;
-  background: var(--glass);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 235, 200, 0.12);
-}
+  /* Где что стоит: центр аватара партнёра, соперников, ваш; центр взятки и панелей. */
+  --top-y: 11%;
+  --side-x: 8.5%;
+  --side-y: 50%;
+  --me-x: 8.5%;
+  --me-y: 84%;
+  --rail-bottom: 9%;
+  --trick-y: 46%;
+  --panel-y: 44%;
+  /* Рука срезана нижним краем рамки примерно на четверть. */
+  --hand-bottom: calc(var(--card-w) * 1.42 * -0.23);
+  --actions-bottom: 4%;
 
-.score-col {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  min-width: 58px;
-  padding: 3px 14px 4px;
-}
-
-.score-col + .score-col {
-  border-left: 1px solid var(--gold-soft);
-}
-
-.score-label {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  opacity: 0.75;
-}
-
-.score-value {
-  font-family: var(--serif);
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 1.05;
-}
-
-.score-col.we .score-value,
-.we {
-  color: var(--we);
-}
-
-.score-col.they .score-value,
-.they {
-  color: var(--they);
-}
-
-.meta {
-  justify-self: end;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  font-size: 11px;
-  line-height: 1.35;
-  opacity: 0.7;
+  position: absolute;
+  inset: 0;
 }
 
 .icon-btn {
-  width: 42px;
-  height: 42px;
+  display: grid;
+  place-items: center;
+  width: 2.7em;
+  height: 2.7em;
+  padding: 0;
   border: 1px solid var(--gold-line);
-  border-radius: 50%;
+  border-radius: 12px;
   background: var(--glass);
   color: var(--ivory);
-  font-size: 19px;
+  font-size: inherit;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+}
+
+.menu-btn {
+  font-size: 1.35em;
 }
 
 .icon-btn:active {
   scale: 0.95;
 }
 
-/* Всегда одна строка постоянной высоты: если текст не влез, он обрезается многоточием. */
-.infobar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 32px;
-  padding: 3px 8px 0;
-  overflow: hidden;
-  font-size: 12.5px;
-}
-
-.pill {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  padding: 3px 9px;
-  border: 1px solid var(--gold-soft);
-  border-radius: 999px;
-  background: rgba(20, 13, 9, 0.62);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  backdrop-filter: blur(4px);
-}
-
-.pill.fixed {
-  flex-shrink: 0;
-}
-
 /* ---------- Стол ---------- */
 
-.table {
-  position: relative;
-  min-height: 0;
-  margin: 0 4px;
-}
-
-/* Борт: полированное красное дерево. Волокна идут кольцами по овалу, сверху блик лампы. */
 .rail {
   position: absolute;
-  inset: calc(var(--avatar) * 0.5) 4px calc(var(--avatar) * 0.72);
+  inset: var(--top-y) var(--side-x) var(--rail-bottom);
   border-radius: 50%;
   background:
     radial-gradient(ellipse 60% 38% at 50% 0%, rgba(255, 212, 168, 0.3), transparent 70%),
@@ -299,61 +229,57 @@ button:disabled {
 
 /* ---------- Места игроков ---------- */
 
+/* Место — точка в центре аватара; табличка, реплика и значки расставлены вокруг неё. */
 .seat {
   position: absolute;
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  z-index: 5;
+  width: 0;
+  height: 0;
+  font-size: var(--ui);
 }
 
 .seat.top {
-  top: 0;
   left: 50%;
-  translate: -50% 0;
+  top: var(--top-y);
 }
 
 .seat.left {
-  top: 50%;
-  left: 0;
-  translate: 0 -50%;
+  left: var(--side-x);
+  top: var(--side-y);
 }
 
 .seat.right {
-  top: 50%;
-  right: 0;
-  translate: 0 -50%;
+  left: calc(100% - var(--side-x));
+  top: var(--side-y);
 }
 
 .seat.bottom {
-  bottom: 2px;
-  left: 50%;
-  translate: -50% 0;
+  z-index: 8;
+  left: var(--me-x);
+  top: var(--me-y);
 }
 
 .avatar-wrap {
-  position: relative;
+  position: absolute;
+  left: 0;
+  top: 0;
+  translate: -50% -50%;
 }
 
 .avatar {
-  --ring: var(--they);
   display: grid;
   place-items: center;
   width: var(--avatar);
   height: var(--avatar);
-  border: 3px solid var(--ring);
+  border: 3px solid rgba(236, 204, 160, 0.75);
   border-radius: 50%;
   color: #fff8ea;
   font-family: var(--serif);
   font-size: calc(var(--avatar) * 0.46);
   font-weight: 700;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55), inset 0 2px 3px rgba(255, 255, 255, 0.25), inset 0 -3px 6px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), inset 0 2px 3px rgba(255, 255, 255, 0.25), inset 0 -3px 6px rgba(0, 0, 0, 0.35);
   transition: border-color 0.25s;
-}
-
-.avatar.team-we {
-  --ring: var(--we);
 }
 
 .avatar.seat-0 {
@@ -380,174 +306,191 @@ button:disabled {
   background: linear-gradient(140deg, #b480cf, #5b2f73);
 }
 
-.avatar.active {
-  border-color: var(--gold);
+/* Чей ход: аватар пульсирует зелёно-золотым кольцом, табличка светится. */
+.seat.active .avatar {
+  border-color: #9fe0a8;
   animation: turn-pulse 1.4s ease-in-out infinite;
 }
 
 @keyframes turn-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 2px rgba(242, 193, 78, 0.35), 0 0 10px rgba(242, 193, 78, 0.45), 0 4px 10px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 0 0 3px rgba(110, 200, 130, 0.45), 0 0 10px rgba(110, 200, 130, 0.5), 0 4px 12px rgba(0, 0, 0, 0.6);
   }
   50% {
-    box-shadow: 0 0 0 6px rgba(242, 193, 78, 0.22), 0 0 26px rgba(242, 193, 78, 0.95), 0 4px 10px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 0 0 7px rgba(110, 200, 130, 0.22), 0 0 26px rgba(130, 220, 150, 0.85), 0 4px 12px rgba(0, 0, 0, 0.6);
   }
-}
-
-.dealer-chip {
-  position: absolute;
-  top: -3px;
-  right: -6px;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border: 1px solid rgba(0, 0, 0, 0.35);
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #fff5d6, #e0b552 60%, #a87a22);
-  color: #3a2608;
-  font-size: 11px;
-  font-weight: 900;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
 }
 
 .plate {
-  position: relative;
+  position: absolute;
+  left: 0;
+  top: calc(var(--avatar) / 2 - 5px);
   z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  min-width: 64px;
-  margin-top: -9px;
-  padding: 3px 10px;
+  translate: -50% 0;
+  min-width: calc(var(--avatar) * 1.3);
+  padding: 0.22em 0.8em 0.26em;
   border: 1px solid var(--gold-line);
   border-radius: 9px;
   background: linear-gradient(180deg, #3d2b1f, #211710);
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 235, 200, 0.12);
-  line-height: 1.12;
-  transition: border-color 0.25s;
+  text-align: center;
 }
 
-.plate.active {
+.seat.active .plate {
   border-color: var(--gold);
+  background: linear-gradient(180deg, #ffe7a3, #d9a640);
+  color: #2a1a08;
 }
 
 .plate-name {
-  font-size: 13px;
+  font-size: 0.92em;
   font-weight: 800;
   white-space: nowrap;
 }
 
-.plate-role {
-  font-size: 8.5px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  opacity: 0.8;
+/* «1» — кто первым торгуется и ходит в этой раздаче. */
+.first-badge {
+  position: absolute;
+  left: calc(100% + 4px);
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  min-width: 1.5em;
+  height: 1.5em;
+  border: 1px solid #9cc4ff;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #4f8fe0, #2a5ea8);
+  color: #fff;
+  font-size: 0.78em;
+  font-weight: 900;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
 }
 
-.plate.team-we .plate-role {
-  color: var(--we);
+.seat.right .first-badge {
+  left: auto;
+  right: calc(100% + 4px);
 }
 
-.plate.team-they .plate-role {
-  color: var(--they);
+/* Значок заказа у заказавшего: «♠ 10». */
+.contract-badge {
+  position: absolute;
+  left: calc(var(--avatar) / 2 + 5px);
+  top: calc(var(--avatar) * -0.32);
+  translate: 0 -50%;
 }
 
-/* Рубашки карт соперников и партнёра. Место всегда под 8 карт, чтобы места игроков не сдвигались. */
-.backs {
+.seat.right .contract-badge {
+  left: auto;
+  right: calc(var(--avatar) / 2 + 5px);
+}
+
+.contract-badge,
+.contract-pill {
   display: flex;
-  margin-top: 6px;
+  align-items: center;
+  gap: 0.32em;
+  padding: 0.24em 0.7em;
+  border: 1px solid rgba(160, 120, 50, 0.5);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fff4d4, #ecd49a);
+  color: var(--ink);
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
 }
 
-.backs.row {
-  justify-content: center;
-  height: calc(var(--back-w) * 1.42);
+.contract-badge {
+  font-size: 1.05em;
 }
 
-.backs.col {
-  height: calc(var(--back-w) * 1.42 * (1 + 7 * 0.2));
+.mark-strain.red {
+  color: var(--red);
 }
 
-.backs.row .card-back {
-  rotate: calc((var(--i) - (var(--n) - 1) / 2) * 6deg);
-  transform-origin: 50% 140%;
+.mark-doubling {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.45em;
+  height: 1.45em;
+  padding: 0 0.3em;
+  border-radius: 999px;
+  background: #c62828;
+  color: #fff;
+  font-size: 0.7em;
+  font-weight: 900;
 }
 
-.backs.row .card-back + .card-back {
-  margin-left: calc(var(--back-w) * -0.62);
-}
-
-.backs.col {
-  flex-direction: column;
-}
-
-.backs.col .card-back + .card-back {
-  margin-top: calc(var(--back-w) * 1.42 * -0.8);
-}
-
-.card-back {
-  width: var(--back-w);
-  height: calc(var(--back-w) * 1.42);
-  border: 2px solid #f4ecda;
-  border-radius: 3px;
-  background:
-    repeating-linear-gradient(45deg, rgba(240, 205, 130, 0.42) 0 1px, transparent 1px 5px),
-    repeating-linear-gradient(-45deg, rgba(240, 205, 130, 0.42) 0 1px, transparent 1px 5px),
-    linear-gradient(135deg, #8a2430, #4e1018);
-  box-shadow: inset 0 0 0 1px rgba(78, 16, 24, 0.9), 0 1px 3px rgba(0, 0, 0, 0.55);
-}
-
-/* Реплики игроков. */
+/* Реплики игроков: облачко с хвостиком в сторону аватара. */
 .bubble {
   position: absolute;
   z-index: 6;
-  padding: 4px 11px;
-  border: 1px solid rgba(160, 120, 50, 0.45);
+  padding: 0.4em 0.85em;
+  border: 1px solid rgba(160, 120, 50, 0.5);
   border-radius: 12px;
-  background: #fbf5e6;
+  background: linear-gradient(180deg, #fffaf0, #f4e6c4);
   color: var(--ink);
-  font-size: 13px;
+  font-size: 1.05em;
   font-weight: 800;
   white-space: nowrap;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
   animation: pop 0.18s ease-out;
 }
 
-.bubble.alert {
-  background: linear-gradient(180deg, #ffe08a, #e8b84a);
+.bubble::after {
+  content: '';
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border: inherit;
+  border-top: 0;
+  border-left: 0;
+  background: #f4e6c4;
 }
 
 .bubble.muted {
-  background: rgba(251, 245, 230, 0.82);
   color: #6b5a48;
 }
 
-.seat.top .bubble {
-  top: calc(var(--avatar) / 2);
-  left: 100%;
-  translate: 0 -50%;
-  margin-left: 8px;
+.bubble.alert {
+  color: #a3171d;
 }
 
-.seat.left .bubble {
-  top: calc(var(--avatar) / 2);
-  left: 100%;
+.seat.top .bubble {
+  right: calc(var(--avatar) / 2 + 12px);
+  top: 0;
   translate: 0 -50%;
-  margin-left: 6px;
+}
+
+.seat.top .bubble::after {
+  right: -5px;
+  top: 50%;
+  translate: 0 -50%;
+  rotate: -45deg;
+}
+
+.seat.left .bubble,
+.seat.bottom .bubble {
+  left: calc(var(--avatar) * 0.15);
+  bottom: calc(var(--avatar) / 2 + 9px);
 }
 
 .seat.right .bubble {
-  top: calc(var(--avatar) / 2);
-  right: 100%;
-  translate: 0 -50%;
-  margin-right: 6px;
+  right: calc(var(--avatar) * 0.15);
+  bottom: calc(var(--avatar) / 2 + 9px);
 }
 
-.seat.bottom .bubble {
-  bottom: 100%;
-  margin-bottom: 6px;
+.seat.left .bubble::after,
+.seat.bottom .bubble::after {
+  left: 12px;
+  bottom: -5px;
+  rotate: 45deg;
+}
+
+.seat.right .bubble::after {
+  right: 12px;
+  bottom: -5px;
+  rotate: 45deg;
 }
 
 @keyframes pop {
@@ -557,73 +500,53 @@ button:disabled {
   }
 }
 
-/* На узком экране реплики соперников — над аватаром: центр стола занят торгом и взяткой. */
-@media (max-width: 600px) {
-  .seat.left .bubble,
-  .seat.right .bubble {
-    top: auto;
-    bottom: 100%;
-    translate: none;
-    margin: 0 0 5px;
-  }
-
-  .seat.left .bubble {
-    left: 0;
-  }
-
-  .seat.right .bubble {
-    right: 0;
-  }
-}
-
-/* ---------- Центр: взятка ---------- */
+/* ---------- Центр: взятка крестом ---------- */
 
 .center {
   position: absolute;
-  inset: 0;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  left: 50%;
+  top: var(--trick-y);
+  z-index: 3;
+  width: 0;
+  height: 0;
   pointer-events: none;
 }
 
-.trick-wrap {
-  position: relative;
-}
-
-.trick {
-  position: relative;
-  width: calc(var(--trick-w) * 3.3);
-  height: calc(var(--trick-w) * 1.42 * 2.25);
-}
-
+/* Карта лежит со стороны того, кто её положил; боковые — поперёк. Следующая ложится сверху. */
 .slot {
+  --x: 0px;
+  --y: 0px;
+  --r: 0deg;
   position: absolute;
-}
-
-.slot.bottom {
-  bottom: 0;
-  left: 50%;
-  translate: -50% 0;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%) translate(var(--x), var(--y)) rotate(var(--r));
+  animation: slot-in 0.24s ease-out;
 }
 
 .slot.top {
-  top: 0;
-  left: 50%;
-  translate: -50% 0;
+  --y: calc(var(--trick-w) * -0.6);
+}
+
+.slot.bottom {
+  --y: calc(var(--trick-w) * 0.6);
 }
 
 .slot.left {
-  top: 50%;
-  left: 0;
-  translate: 0 -50%;
+  --x: calc(var(--trick-w) * -0.62);
+  --r: 90deg;
 }
 
 .slot.right {
-  top: 50%;
-  right: 0;
-  translate: 0 -50%;
+  --x: calc(var(--trick-w) * 0.62);
+  --r: 90deg;
+}
+
+@keyframes slot-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate(calc(var(--x) * 3), calc(var(--y) * 3)) rotate(var(--r));
+  }
 }
 
 .slot .card {
@@ -631,123 +554,78 @@ button:disabled {
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(120, 90, 40, 0.18);
 }
 
-.slot.bottom .card {
-  animation: enter-bottom 0.22s ease-out;
-}
-
-.slot.top .card {
-  animation: enter-top 0.22s ease-out;
-}
-
-.slot.left .card {
-  animation: enter-left 0.22s ease-out;
-}
-
-.slot.right .card {
-  animation: enter-right 0.22s ease-out;
-}
-
-@keyframes enter-bottom {
-  from {
-    opacity: 0;
-    transform: translateY(70%);
-  }
-}
-
-@keyframes enter-top {
-  from {
-    opacity: 0;
-    transform: translateY(-70%);
-  }
-}
-
-@keyframes enter-left {
-  from {
-    opacity: 0;
-    transform: translateX(-70%);
-  }
-}
-
-@keyframes enter-right {
-  from {
-    opacity: 0;
-    transform: translateX(70%);
-  }
-}
-
 .slot.won .card {
   box-shadow: 0 0 0 3px var(--gold), 0 0 18px rgba(242, 193, 78, 0.6), 0 6px 16px rgba(0, 0, 0, 0.5);
 }
 
-.trick.collect .card {
+/* Взятка уезжает к взявшему. */
+.trick.collect .slot {
   opacity: 0;
+  transform: translate(-50%, -50%) translate(var(--cx), var(--cy)) rotate(var(--r)) scale(0.55);
   transition: transform 0.33s ease-in, opacity 0.33s ease-in;
 }
 
-.trick.collect-bottom .card {
-  transform: translateY(220%) scale(0.6);
+.trick.collect-top {
+  --cx: 0px;
+  --cy: -40cqh;
 }
 
-.trick.collect-top .card {
-  transform: translateY(-220%) scale(0.6);
+.trick.collect-bottom {
+  --cx: 0px;
+  --cy: 45cqh;
 }
 
-.trick.collect-left .card {
-  transform: translateX(-260%) scale(0.6);
+.trick.collect-left {
+  --cx: -45cqw;
+  --cy: 0px;
 }
 
-.trick.collect-right .card {
-  transform: translateX(260%) scale(0.6);
+.trick.collect-right {
+  --cx: 45cqw;
+  --cy: 0px;
 }
 
-/* «Ваш ход»: пунктирное место, куда ляжет ваша карта. */
-.turn-spot {
-  display: grid;
-  place-content: center;
-  width: var(--trick-w);
-  height: calc(var(--trick-w) * 1.42);
-  border: 2px dashed rgba(242, 193, 78, 0.75);
-  border-radius: calc(var(--trick-w) * 0.1);
-  background: rgba(242, 193, 78, 0.08);
-  color: var(--gold);
-  font-size: clamp(11px, calc(var(--trick-w) * 0.2), 16px);
-  font-weight: 800;
-  line-height: 1.2;
-  text-align: center;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
-  white-space: pre-line;
-  animation: spot-pulse 1.4s ease-in-out infinite;
-}
-
-@keyframes spot-pulse {
-  50% {
-    border-color: rgba(242, 193, 78, 0.35);
-    background: rgba(242, 193, 78, 0.03);
-  }
-}
-
-/* Засчитанные комбинации — под взяткой. */
-.combos {
+/* После первой взятки засчитанные комбинации на миг открываются веером у владельца. */
+.reveal {
+  --rw: calc(var(--trick-w) * 0.62);
   position: absolute;
-  top: 100%;
-  left: 50%;
-  z-index: 5;
-  translate: -50% 8px;
-  padding: 6px 14px;
-  border: 1px solid var(--gold-line);
-  border-radius: 12px;
-  background: var(--glass);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
-  font-size: 13px;
-  line-height: 1.45;
-  text-align: center;
-  white-space: nowrap;
+  z-index: 10;
+  display: flex;
+  pointer-events: none;
   animation: pop 0.2s ease-out;
 }
 
-.combo-points {
-  color: var(--gold);
-  font-weight: 800;
+.reveal-card + .reveal-card {
+  margin-left: calc(var(--rw) * -0.5);
+}
+
+.reveal .card {
+  --w: var(--rw);
+  box-shadow: -2px 3px 8px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(120, 90, 40, 0.18);
+}
+
+.reveal.left {
+  left: calc(var(--side-x) + var(--avatar) * 0.75);
+  top: var(--side-y);
+  translate: 0 -50%;
+}
+
+.reveal.right {
+  right: calc(var(--side-x) + var(--avatar) * 0.75);
+  top: var(--side-y);
+  translate: 0 -50%;
+}
+
+.reveal.top {
+  left: 50%;
+  top: calc(var(--top-y) + var(--avatar) * 0.95);
+  translate: -50% 0;
+}
+
+.reveal.bottom {
+  left: 50%;
+  bottom: calc(var(--hand-bottom) + var(--card-w) * 1.42 + 8px);
+  translate: -50% 0;
 }
 
 /* ---------- Карта ---------- */
@@ -797,91 +675,217 @@ button:disabled {
   line-height: 1;
 }
 
-/* ---------- Действия торга в центре стола ---------- */
+/* ---------- Слева вверху: меню и последняя взятка ---------- */
 
-.table-actions {
+.hud-left {
   position: absolute;
-  top: 50%;
-  left: 50%;
-  z-index: 7;
-  translate: -50% -50%;
+  left: 1.6%;
+  top: 2.2%;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5em;
+  font-size: var(--ui);
+}
+
+.last-trick {
+  padding: 0.4em 0.55em 0.55em;
+  border: 1px solid var(--gold-line);
+  border-radius: 12px;
+  background: var(--glass);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+  font-size: 0.78em;
   animation: pop 0.18s ease-out;
 }
 
-/* Компактная панель заявки: размеры в em, чтобы на ПК она была чуть крупнее. */
-.bid-panel {
+.last-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8em;
+  font-weight: 700;
+  opacity: 0.9;
+}
+
+.last-points {
+  padding: 0 0.4em;
+  border-radius: 6px;
+  background: rgba(242, 193, 78, 0.18);
+  color: var(--gold);
+}
+
+.last-cards {
+  position: relative;
+  width: calc(var(--mini-w) * 3.3);
+  height: calc(var(--mini-w) * 1.4 * 2.1);
+  margin: 0.4em auto 0;
+}
+
+.mini-card {
+  position: absolute;
   display: flex;
   flex-direction: column;
-  gap: 0.42em;
-  width: 15.6em;
-  /* На узких телефонах — не шире промежутка между табличками соперников. */
-  width: min(15.6em, calc(100cqw - 172px));
-  padding: 0.6em 0.6em 0.65em;
-  border: 1px solid var(--gold-line);
-  border-radius: 14px;
-  background: linear-gradient(180deg, rgba(44, 30, 20, 0.96), rgba(26, 17, 11, 0.97));
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 235, 200, 0.12);
-  font-size: clamp(13px, calc(1.6vmin + 6px), 16px);
-}
-
-.bid-caption {
-  overflow: hidden;
-  font-size: 0.9em;
-  font-weight: 700;
-  text-align: center;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.muted {
-  font-weight: 500;
-  opacity: 0.72;
-}
-
-.bid-values {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 0.3em;
-}
-
-.chip {
-  min-width: 0;
-  height: 2.3em;
-  padding: 0;
-  border: 1px solid rgba(214, 176, 104, 0.4);
-  border-radius: 8px;
-  background: linear-gradient(180deg, #3d2c20, #24180f);
-  color: #f3e3c0;
+  align-items: center;
+  justify-content: center;
+  width: var(--mini-w);
+  height: calc(var(--mini-w) * 1.4);
+  border-radius: 3px;
+  background: #fffdf7;
+  color: #1d1d1d;
   font-weight: 800;
-  box-shadow: 0 2px 0 #160e09;
+  line-height: 1;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
 }
 
-/* Три колонки: слово «Капут» в переводах длиннее числа. */
-.chip.capot {
-  grid-column: span 3;
+.mini-card.red {
+  color: var(--red);
 }
 
-.chip.selected {
-  border-color: var(--gold);
-  background: linear-gradient(180deg, #ffe08a, #d9a640);
-  color: #2a1a08;
-  box-shadow: 0 0 12px rgba(242, 193, 78, 0.45), 0 2px 0 #8c6418;
+.mini-rank {
+  font-size: calc(var(--mini-w) * 0.44);
+}
+
+.mini-suit {
+  font-size: calc(var(--mini-w) * 0.52);
+}
+
+.mini-card.top {
+  left: 50%;
+  top: 0;
+  translate: -50% 0;
+}
+
+.mini-card.bottom {
+  left: 50%;
+  bottom: 0;
+  translate: -50% 0;
+}
+
+.mini-card.left {
+  left: 0;
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.mini-card.right {
+  right: 0;
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.mini-card.winner {
+  z-index: 1;
+  box-shadow: 0 0 0 2px #4fd17a, 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+/* ---------- Справа вверху: счёт и заказ ---------- */
+
+.hud-right {
+  position: absolute;
+  right: 1.6%;
+  top: 2.2%;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.45em;
+  font-size: var(--ui);
+}
+
+.scoreboard {
+  overflow: hidden;
+  border: 1px solid var(--gold-line);
+  border-radius: 12px;
+  background: var(--glass);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 235, 200, 0.12);
+}
+
+.score-row,
+.deal-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.score-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 3.3em;
+  padding: 0.25em 0.7em 0.3em;
+}
+
+.score-cell + .score-cell,
+.deal-row span + span {
+  border-left: 1px solid var(--gold-soft);
+}
+
+.score-label {
+  font-size: 0.66em;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.score-value {
+  font-family: var(--serif);
+  font-size: 1.45em;
+  font-weight: 700;
+  line-height: 1.05;
+}
+
+.deal-row {
+  border-top: 1px solid var(--gold-soft);
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.deal-row span {
+  padding: 0.12em 0 0.18em;
+  font-weight: 800;
+  text-align: center;
+}
+
+.pill-team {
+  font-size: 0.76em;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* ---------- Торг: панель заявки ---------- */
+
+.bid-panel {
+  position: absolute;
+  left: 50%;
+  top: var(--panel-y);
+  z-index: 12;
+  translate: -50% -50%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55em;
+  width: min(21em, 88cqw);
+  padding: 0.7em;
+  border: 1px solid var(--gold-line);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(62, 43, 32, 0.97), rgba(36, 24, 17, 0.97));
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 235, 200, 0.12);
+  font-size: var(--ui);
+  animation: pop 0.18s ease-out;
 }
 
 .bid-strains {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0.3em;
-  margin-top: 0.1em;
+  gap: 0.45em;
 }
 
 .strain {
-  height: 1.95em;
-  border: 0;
-  border-radius: 9px;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 10px;
   background: linear-gradient(180deg, #fffdf6, #ebe1cb);
   color: #1d1d1d;
-  font-size: 1.35em;
+  font-size: 1.6em;
   font-weight: 800;
   line-height: 1;
   box-shadow: 0 3px 0 #a8946a, 0 5px 10px rgba(0, 0, 0, 0.4);
@@ -892,80 +896,163 @@ button:disabled {
 }
 
 .strain.nt {
-  height: 2.75em;
   font-family: var(--serif);
-  font-size: 0.95em;
+  font-size: 1.15em;
+}
+
+.strain.selected {
+  border-color: var(--gold);
+  background: linear-gradient(180deg, #ffe7a3, #e9be55);
+  box-shadow: 0 0 12px rgba(242, 193, 78, 0.6), 0 3px 0 #8c6418;
+}
+
+.bid-row {
+  display: grid;
+  grid-template-columns: 1fr 1.8fr 1fr 1fr;
+  gap: 0.45em;
+  padding: 0.35em;
+  border: 1px solid rgba(214, 176, 104, 0.25);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.bid-step,
+.bid-capot {
+  height: 2.5em;
+  padding: 0;
+  border: 1px solid rgba(214, 176, 104, 0.4);
+  border-radius: 9px;
+  background: linear-gradient(180deg, #4a3527, #2c1f16);
+  color: #f3e3c0;
+  font-size: 1.05em;
+  font-weight: 800;
+}
+
+.bid-step {
+  font-size: 1.3em;
+}
+
+.bid-value {
+  display: grid;
+  place-items: center;
+  color: #ffe7a3;
+  font-family: var(--serif);
+  font-size: 1.7em;
+  font-weight: 700;
+}
+
+.bid-capot.selected {
+  border-color: #9cc4ff;
+  background: linear-gradient(180deg, #4f8fe0, #2a5ea8);
+  color: #fff;
 }
 
 .bid-actions {
-  display: flex;
-  gap: 0.4em;
-  margin-top: 0.15em;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45em;
 }
 
-.bid-actions > button {
-  flex: 1;
+.btn-pass,
+.btn-bid {
+  height: 2.8em;
+  border-radius: 10px;
+  font-size: 1em;
+  font-weight: 800;
 }
 
 .btn-pass {
-  height: 2.5em;
   border: 1px solid rgba(214, 176, 104, 0.35);
-  border-radius: 10px;
-  background: linear-gradient(180deg, #5e4b3c, #3a2d23);
+  background: linear-gradient(180deg, #6a4a3a, #432c22);
   color: #f3e3c0;
-  font-size: 1em;
-  font-weight: 800;
   box-shadow: 0 3px 0 #22180f, 0 5px 10px rgba(0, 0, 0, 0.4);
 }
 
-.btn-contra {
-  height: 2.5em;
-  padding: 0 1.2em;
-  border: 1px solid var(--gold);
-  border-radius: 10px;
-  background: linear-gradient(180deg, #d8433a, #8f1c17);
-  color: #fff4dc;
+.btn-bid {
+  border: 1px solid #b8862b;
+  background: linear-gradient(180deg, #ffe08a, #d9a640);
+  color: #2a1a08;
+  box-shadow: 0 3px 0 #8c6418, 0 5px 10px rgba(0, 0, 0, 0.4);
+}
+
+/* ---------- Над рукой: контр, реконтр, объявление комбинации ---------- */
+
+.game-actions {
+  position: absolute;
+  left: 50%;
+  bottom: var(--actions-bottom);
+  z-index: 11;
+  translate: -50% 0;
+  display: flex;
+  gap: 0.6em;
+  font-size: var(--ui);
+  animation: pop 0.18s ease-out;
+}
+
+.btn-contra,
+.btn-declare,
+.btn-dark {
+  height: 3em;
+  padding: 0 1.7em;
+  border-radius: 12px;
+  font-size: 1.08em;
   font-weight: 900;
-  letter-spacing: 0.03em;
-  box-shadow: 0 3px 0 #5a0f0c, 0 6px 14px rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35), 0 8px 18px rgba(0, 0, 0, 0.5);
+}
+
+.btn-contra {
+  border: 1px solid #f19a9a;
+  background: linear-gradient(180deg, #b3343a, #6e1418);
+  color: #fff4dc;
+}
+
+.btn-declare {
+  border: 1px solid #b8862b;
+  background: linear-gradient(180deg, #ffe08a, #d9a640);
+  color: #2a1a08;
+}
+
+.btn-dark {
+  border: 1px solid rgba(214, 176, 104, 0.35);
+  background: linear-gradient(180deg, #4b3a35, #2c211d);
+  color: var(--ivory);
 }
 
 .strain:active,
+.bid-step:active,
+.bid-capot:active,
 .btn-pass:active,
+.btn-bid:active,
 .btn-contra:active,
-.chip:active {
+.btn-declare:active,
+.btn-dark:active {
   translate: 0 2px;
 }
 
+/* ---------- Рука ---------- */
+
 /*
- * Рука веером: все карты стоят в одной точке по центру, каждая сдвинута на --gap от соседней,
- * повёрнута на --tilt и опущена по параболе — получается дуга, как карты в руке.
+ * Рука крупным веером: все карты стоят в одной точке по центру, каждая сдвинута на --gap от соседней,
+ * повёрнута на --tilt и опущена по параболе. Нижний край рамки срезает карты примерно на четверть.
  */
 .hand {
-  /* Ширина веера: рамка минус поля по 14px. */
-  --hand-max: min(calc(100vw - 2 * var(--frame-gap) - 30px - env(safe-area-inset-left) - env(safe-area-inset-right)), 900px);
-  /* Поворот выносит углы крайних карт наружу — оставляем на это запас в полкарты. */
-  --gap: min(var(--card-w) * 0.62, (var(--hand-max) - var(--card-w) * 1.6) / max(var(--n) - 1, 1));
-  --tilt: 3.6deg;
-  --drop: calc(min(var(--gap), 40px) * 0.028);
-  position: relative;
+  --gap: min(var(--card-w) * 0.5, (94cqw - var(--card-w) * 1.25) / max(var(--n) - 1, 1));
+  --tilt: 2.6deg;
+  --drop: calc(min(var(--gap), 40px) * 0.03);
+  position: absolute;
+  left: 50%;
+  bottom: var(--hand-bottom);
   z-index: 4;
-  height: calc(var(--card-w) * 1.42 + var(--fan-room));
-  --fan-room: 34px;
-}
-
-/* Ширина рамки известна точно: считаем от неё. */
-@supports (width: 1cqw) {
-  .hand {
-    --hand-max: min(calc(100cqw - 28px), 900px);
-  }
+  width: 0;
+  height: calc(var(--card-w) * 1.42);
 }
 
 .hand-card {
   --off: calc(var(--i) - (var(--n) - 1) / 2);
   position: absolute;
-  top: 8px;
-  left: 50%;
+  left: 0;
+  bottom: 0;
   margin-left: calc(var(--card-w) / -2);
   padding: 0;
   border: 0;
@@ -978,53 +1065,134 @@ button:disabled {
   transition: transform 0.2s ease;
 }
 
-.hand-card.is-selected {
-  z-index: 2;
-}
-
 .hand .card {
-  box-shadow: -2px 3px 8px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(120, 90, 40, 0.18);
-}
-
-.hand .card {
+  box-shadow: -3px 4px 10px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(120, 90, 40, 0.18);
   transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
+  animation: deal-in 0.4s ease-out backwards;
+  animation-delay: calc(var(--i) * 45ms);
 }
 
-.hand .card.trump {
-  box-shadow: inset 0 0 0 2px rgba(214, 160, 60, 0.95), -2px 3px 8px rgba(0, 0, 0, 0.5);
+@keyframes deal-in {
+  from {
+    opacity: 0;
+    transform: translateY(-45%) scale(0.8);
+  }
 }
 
 .hand .card.disabled {
-  filter: brightness(0.5) saturate(0.55);
+  filter: brightness(0.5) saturate(0.5);
 }
 
 .hand .card.selected {
-  transform: translateY(-20%);
+  transform: translateY(-18%);
   box-shadow: 0 0 0 3px var(--gold), 0 0 16px rgba(242, 193, 78, 0.55), 0 10px 20px rgba(0, 0, 0, 0.55);
 }
 
 @media (hover: hover) {
   .hand .card.playable:hover {
-    transform: translateY(-12%);
+    transform: translateY(-10%);
   }
 }
 
-/* ---------- Окна ---------- */
+/* Нижняя панель под вашим местом — только в портретной раскладке. */
+.bottom-bar {
+  display: none;
+}
 
-.toast {
+/* ---------- Итоги раунда ---------- */
+
+.round-result {
   position: absolute;
-  top: 42%;
   left: 50%;
-  z-index: 15;
+  top: var(--panel-y);
+  z-index: 14;
   translate: -50% -50%;
-  padding: 12px 18px;
+  width: min(29em, 92cqw);
+  max-height: 88cqh;
+  overflow: auto;
+  padding: 0.9em 1em 0.8em;
   border: 1px solid var(--gold-line);
-  border-radius: 14px;
-  background: var(--glass);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
-  font-weight: 700;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(64, 44, 33, 0.97), rgba(36, 24, 18, 0.97));
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 235, 200, 0.12);
+  font-size: var(--ui);
+  cursor: pointer;
   animation: pop 0.2s ease-out;
 }
+
+.round-result h2 {
+  margin: 0 0 0.55em;
+  color: #ffe7a3;
+  font-family: var(--serif);
+  font-size: 1.35em;
+  text-align: center;
+}
+
+.round-cols,
+.round-foot {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.round-col,
+.round-total {
+  padding: 0 0.75em;
+}
+
+.round-col + .round-col,
+.round-total + .round-total {
+  border-left: 1px solid var(--gold-soft);
+}
+
+.round-col h3 {
+  margin: 0 0 0.35em;
+  color: #f3d9a4;
+  font-size: 0.85em;
+  text-align: center;
+}
+
+.round-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6em;
+  padding: 0.35em 0;
+  border-bottom: 1px solid rgba(214, 176, 104, 0.14);
+  font-size: 0.92em;
+}
+
+.round-line b {
+  color: #ffe7a3;
+  white-space: nowrap;
+}
+
+.round-line.muted {
+  border: 0;
+  color: rgba(246, 234, 208, 0.55);
+}
+
+.round-foot {
+  margin-top: 0.5em;
+  padding-top: 0.45em;
+  border-top: 1px solid var(--gold-soft);
+}
+
+.round-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 0.9em;
+}
+
+.round-total b {
+  font-family: var(--serif);
+  font-size: 1.8em;
+}
+
+.round-total.leading b {
+  color: #ffe7a3;
+}
+
+/* ---------- Итог матча ---------- */
 
 .overlay {
   position: absolute;
@@ -1044,79 +1212,47 @@ button:disabled {
   }
 }
 
-.modal {
-  width: min(420px, 100%);
-  padding: 20px 18px 18px;
-  border: 1px solid #d6b068;
-  border-radius: 18px;
-  background: linear-gradient(180deg, #fffaf0, #f2e7d0);
-  color: var(--ink);
-  box-shadow: 0 0 0 4px rgba(214, 176, 104, 0.25), 0 18px 50px rgba(0, 0, 0, 0.6);
+.match-over {
+  width: min(360px, 100%);
+  padding: 20px 20px 20px;
+  border: 1px solid var(--gold-line);
+  border-radius: 20px;
+  background: linear-gradient(180deg, #4a3229, #2a1c16);
+  color: var(--ivory);
+  text-align: center;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65);
   animation: pop 0.2s ease-out;
 }
 
-.modal h2 {
-  margin: 0 0 6px;
+.match-over h2 {
+  margin: 4px 0 6px;
   font-family: var(--serif);
-  font-size: 22px;
+  font-size: 28px;
 }
 
-.modal .we {
-  color: #1565c0;
+.match-over.won h2 {
+  color: #ffe08a;
 }
 
-.modal .they {
-  color: #c2410c;
+.match-over.lost h2 {
+  color: #f4a3a3;
 }
 
-.contract-line {
-  font-size: 15px;
+.trophy {
+  font-size: 56px;
 }
 
-.verdict {
-  margin-top: 6px;
-  font-weight: 800;
+.final-score {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  margin: 4px 0 18px;
+  font-size: 17px;
 }
 
-.verdict.made {
-  color: #2e7d32;
-}
-
-.verdict.failed {
-  color: #c62828;
-}
-
-.verdict.capot {
-  color: #8e5b00;
-}
-
-.muted-dark {
-  font-weight: 500;
-  color: #6b5a48;
-}
-
-.result-table {
-  width: 100%;
-  margin: 12px 0 16px;
-  border-collapse: collapse;
-  font-size: 15px;
-}
-
-.result-table th,
-.result-table td {
-  padding: 6px 4px;
-  text-align: right;
-}
-
-.result-table td:first-child {
-  color: #6b5a48;
-  text-align: left;
-}
-
-.result-table tr.total td {
-  border-top: 1px solid #dccaa3;
-  color: var(--ink);
-  font-weight: 900;
+.final-score b {
+  font-family: var(--serif);
+  font-size: 26px;
 }
 
 .btn-primary {
@@ -1135,20 +1271,7 @@ button:disabled {
   translate: 0 2px;
 }
 
-.center-text {
-  text-align: center;
-}
-
-.trophy {
-  font-size: 48px;
-}
-
-.final-score {
-  margin: 8px 0 18px;
-  font-family: var(--serif);
-  font-size: 24px;
-  font-weight: 700;
-}
+/* ---------- Меню ---------- */
 
 .menu-backdrop {
   position: absolute;
@@ -1427,57 +1550,99 @@ button:disabled {
   opacity: 0.4;
 }
 
-/* ---------- Телефон боком: просим повернуть ---------- */
 
-.rotate-hint {
-  display: none;
+/* Кнопка меню — слева вверху, меню раскрывается под ней. */
+.menu {
+  top: 72px;
+  left: 10px;
+  right: auto;
 }
 
-@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
-  .rotate-hint {
-    position: absolute;
-    inset: 0;
-    z-index: 50;
-    display: grid;
-    place-content: center;
-    gap: 10px;
-    padding: 20px;
-    background: #150c07;
-    font-size: 18px;
-    font-weight: 700;
-    text-align: center;
-  }
-
-  .rotate-hint .icon {
-    font-size: 44px;
-  }
+.menu-caption {
+  padding: 12px 18px 10px;
+  color: rgba(246, 234, 208, 0.6);
+  font-size: 12.5px;
+  font-weight: 700;
 }
 
-/* ---------- Низкие окна на ПК ---------- */
+.menu-caption + button {
+  border-top: 1px solid var(--gold-soft);
+}
 
-@media (max-height: 520px) {
-  :root {
-    --card-w: clamp(40px, min(9vw, 16vh), 80px);
-    --trick-w: clamp(36px, min(8vw, 13vh), 70px);
-    --back-w: clamp(12px, 3.2vh, 22px);
-    --avatar: clamp(30px, 8vh, 44px);
-    --frame-gap: 4px;
+/* ---------- Портретная раскладка (телефон вертикально) ---------- */
+
+@container app (orientation: portrait) {
+  .stage {
+    --avatar: clamp(34px, min(11.5cqw, 7cqh), 66px);
+    --card-w: clamp(48px, min(22cqw, 14cqh), 124px);
+    --trick-w: clamp(40px, min(17cqw, 10.5cqh), 98px);
+    --mini-w: clamp(15px, min(5cqw, 3.2cqh), 24px);
+    --ui: clamp(11px, min(3.3cqw, 2cqh), 15px);
+
+    --top-y: calc(var(--avatar) / 2 + 1.5cqh);
+    --side-x: 7%;
+    --side-y: 46%;
+    --me-x: 30%;
+    --me-y: 92.5%;
+    --rail-bottom: 16%;
+    --trick-y: 43%;
+    --panel-y: 44%;
+    --hand-bottom: 11cqh;
+    --actions-bottom: 16.5cqh;
   }
 
-  .infobar {
-    height: 26px;
-    padding: 1px 8px 0;
+  /* Партнёр сверху: табличка справа от аватара, чтобы не заходить на взятку. */
+  .seat.top .plate,
+  .seat.bottom .plate {
+    left: calc(var(--avatar) / 2 + 8px);
+    top: 0;
+    translate: 0 -50%;
+  }
+
+  .seat.top .bubble {
+    top: calc(var(--avatar) * 0.35);
+  }
+
+  .seat.top .first-badge,
+  .seat.bottom .first-badge {
+    left: auto;
+    right: calc(100% + 4px);
+  }
+
+  .seat.bottom .contract-badge {
+    top: calc(var(--avatar) * -0.55);
+  }
+
+  /* У соперников значок заказа — под табличкой, иначе он заходит на взятку. */
+  .seat.left .contract-badge,
+  .seat.right .contract-badge {
+    left: 0;
+    right: auto;
+    top: calc(var(--avatar) / 2 + 2.4em);
+    translate: -50% 0;
   }
 
   .bid-panel {
-    font-size: 12px;
+    width: min(21em, 72cqw);
   }
 
-  .hand {
-    --fan-room: 28px;
+  .reveal.top {
+    top: calc(var(--top-y) + var(--avatar) * 0.6);
   }
 
-  .hand-card {
-    top: 4px;
+  /* Нижняя панель с вашим местом закрывает нижнюю часть руки. */
+  .bottom-bar {
+    position: absolute;
+    left: -15%;
+    right: -15%;
+    bottom: 0;
+    z-index: 6;
+    display: block;
+    height: 15cqh;
+    border-top: 1px solid rgba(236, 204, 160, 0.3);
+    border-radius: 50% 50% 0 0 / 28% 28% 0 0;
+    background: linear-gradient(180deg, #3a2820, #1c130e);
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.55);
   }
 }
+

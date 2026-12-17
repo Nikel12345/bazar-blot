@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { IllegalActionError, applyAction, parseCard } from '../src';
+import { IllegalActionError, applyAction, getPlayerView, legalActions, parseCard } from '../src';
 import { DEAL_A, DEAL_B, ids, legalIds, play, startPlay } from './helpers';
 
 describe('правила хода (козырь — черви)', () => {
@@ -90,5 +90,45 @@ describe('блот и реблот', () => {
     expect(deal.tricks[1].winner).toBe(2);
     deal = play(deal, 2, 'QH');
     expect(deal.tricks[2].cards[0].announce).toBe('reblot');
+  });
+});
+
+describe('объявление комбинаций', () => {
+  it('игрок с комбинацией сначала решает, объявлять ли её', () => {
+    const deal = startPlay(DEAL_A, 'H', 3);
+    expect(legalActions(deal, 0)).toEqual([
+      { type: 'declare', seat: 0, declare: true },
+      { type: 'declare', seat: 0, declare: false },
+    ]);
+    const decided = applyAction(deal, { type: 'declare', seat: 0, declare: true });
+    expect(legalActions(decided, 0).every((a) => a.type === 'play')).toBe(true);
+    expect(() => applyAction(decided, { type: 'declare', seat: 0, declare: false })).toThrow(IllegalActionError);
+  });
+
+  it('засчитываются только объявленные комбинации', () => {
+    let deal = startPlay(DEAL_A, 'H', 3);
+    deal = applyAction(deal, { type: 'declare', seat: 0, declare: true });
+    deal = play(deal, 0, 'AS');
+    deal = applyAction(deal, { type: 'declare', seat: 1, declare: false }); // «100» не объявлена
+    deal = play(deal, 1, '10H');
+    deal = applyAction(deal, { type: 'declare', seat: 2, declare: true });
+    deal = play(deal, 2, '7S');
+    deal = applyAction(deal, { type: 'declare', seat: 3, declare: false });
+    deal = play(deal, 3, '7C');
+    expect(deal.declarations?.winnerTeam).toBe(0);
+    expect(deal.declarations?.points).toEqual([40, 0]); // терз места 0 и терз партнёра
+    expect(getPlayerView(deal, 1).announcements.map((a) => a.seat)).toEqual([0, 2]);
+  });
+
+  it('ход без решения — комбинация объявляется', () => {
+    let deal = startPlay(DEAL_A, 'H', 3);
+    deal = play(deal, 0, 'AS');
+    expect(deal.declared[0]).toBe(true);
+  });
+
+  it('после первой взятки объявлять уже нечего', () => {
+    let deal = startPlay(DEAL_A, 'H', 3);
+    for (const [seat, id] of [[0, 'AS'], [1, '10H'], [2, '7S'], [3, '7C']] as const) deal = play(deal, seat, id);
+    expect(legalActions(deal, deal.turn!).every((a) => a.type === 'play')).toBe(true);
   });
 });

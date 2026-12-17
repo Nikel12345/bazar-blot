@@ -1,4 +1,17 @@
-import { cardPower, teamOf, type Call, type Card, type PlayerView, type Seat, type Strain, type Suit, type Trick } from '@blot/engine';
+import {
+  LAST_TRICK_POINTS,
+  TRICKS_PER_DEAL,
+  cardPoints,
+  cardPower,
+  teamOf,
+  type Call,
+  type Card,
+  type PlayerView,
+  type Seat,
+  type Strain,
+  type Suit,
+  type Trick,
+} from '@blot/engine';
 import type { Messages } from '../i18n/locales';
 import { callLabel } from './labels';
 import type { TrickHold } from './useLocalGame';
@@ -32,10 +45,34 @@ export function sortHand(hand: readonly Card[], strain: Strain | null): Card[] {
   );
 }
 
-export function tricksByTeam(view: PlayerView): [number, number] {
-  const counts: [number, number] = [0, 0];
-  for (const trick of view.tricks) if (trick.winner !== null) counts[teamOf(trick.winner)]++;
-  return counts;
+/** Взятки, которые уже убраны со стола (та, что ещё лежит в центре, не считается). */
+function collectedTricks(view: PlayerView, hold: TrickHold | null): Trick[] {
+  return view.tricks.filter((trick, i) => trick.winner !== null && i !== hold?.index);
+}
+
+/** Очки взятки; за последнюю добавляется 10. */
+export function trickPoints(trick: Trick, index: number, strain: Strain): number {
+  const cards = trick.cards.reduce((sum, p) => sum + cardPoints(p.card, strain), 0);
+  return cards + (index === TRICKS_PER_DEAL - 1 ? LAST_TRICK_POINTS : 0);
+}
+
+/** Последняя убранная взятка и её очки — для панели «Последняя». */
+export function lastTrick(view: PlayerView, hold: TrickHold | null): { trick: Trick; points: number } | null {
+  if (!view.contract) return null;
+  const done = collectedTricks(view, hold);
+  if (done.length === 0) return null;
+  const trick = done[done.length - 1];
+  return { trick, points: trickPoints(trick, view.tricks.indexOf(trick), view.contract.strain) };
+}
+
+/** Очки, взятые командами в этой раздаче (по убранным взяткам). */
+export function dealPoints(view: PlayerView, hold: TrickHold | null): [number, number] {
+  const points: [number, number] = [0, 0];
+  if (!view.contract) return points;
+  for (const trick of collectedTricks(view, hold)) {
+    points[teamOf(trick.winner!)] += trickPoints(trick, view.tricks.indexOf(trick), view.contract.strain);
+  }
+  return points;
 }
 
 export interface Bubble {
@@ -57,12 +94,11 @@ export function seatBubble(
     const tone = call.type === 'pass' ? 'muted' : call.type === 'bid' ? 'normal' : 'alert';
     return { text: callLabel(m, call), tone };
   }
-  if (!trick) return null;
-  const played = trick.cards.find((p) => p.seat === seat);
+  const played = trick?.cards.find((p) => p.seat === seat);
   if (played?.announce) return { text: m.announce[played.announce], tone: 'alert' };
   if (trickIndex === 0) {
     const announcement = view.announcements.find((a) => a.seat === seat);
-    if (announcement?.kind) return { text: m.combos.names[announcement.kind], tone: 'normal' };
+    if (announcement) return { text: m.combos.names[announcement.kind], tone: 'normal' };
   }
   return null;
 }

@@ -24,19 +24,13 @@ export function bidValueLabel(m: Messages, value: BidValue): string {
   return value === 'capot' ? m.bids.capot : String(value);
 }
 
+/** «♠ 9», «БК 10», «♥ Капут». */
 export function bidLabel(m: Messages, value: BidValue, strain: Strain): string {
-  return `${bidValueLabel(m, value)} ${strainLabel(m, strain)}`;
+  return `${strainLabel(m, strain)} ${bidValueLabel(m, value)}`;
 }
 
 export function callLabel(m: Messages, call: Call): string {
   return call.type === 'bid' ? bidLabel(m, call.value, call.strain) : m.calls[call.type];
-}
-
-/** Пометка «· контр» / «· реконтр» после заказа, или пустая строка. */
-export function doublingSuffix(m: Messages, contra: boolean, recontra: boolean): string {
-  if (recontra) return ` · ${m.doubling.recontra}`;
-  if (contra) return ` · ${m.doubling.contra}`;
-  return '';
 }
 
 export function comboLabel(m: Messages, combo: Combination): string {

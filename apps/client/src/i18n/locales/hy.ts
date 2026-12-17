@@ -32,11 +32,13 @@ export const hy: Messages = {
 
   bids: {
     capot: 'Կապուտ',
+    capotShort: 'ԿՊ',
     noTrump: 'ԱՀ',
     noTrumpFull: 'Առանց հաղթաթղթի',
   },
   calls: { pass: 'Պաս', contra: 'Կոնտր!', recontra: 'Ռեկոնտր!' },
   doubling: { contra: 'կոնտր', recontra: 'ռեկոնտր' },
+  doublingMark: { contra: 'Կ', recontra: 'ՌԿ' },
   combos: {
     names: { terz: 'Տերց', fifty: '50', hundred: '100', kare: 'Կարե' },
     sequence: '{name} {suit} {from}–{to}',
@@ -44,58 +46,36 @@ export const hy: Messages = {
   },
   announce: { blot: 'Բլոտ!', reblot: 'Ռեբլոտ!' },
 
-  topbar: {
-    scoreAria: 'Հաշիվ՝ մենք {we}, նրանք {they}',
-    target: 'մինչև {target}',
-    deal: 'բաժանում {n}',
+  hud: {
     menu: 'Ընտրացանկ',
-  },
-
-  info: {
-    bidding: 'Սակարկություն',
-    highBid: 'Հայտ՝ {bid} ({seat})',
-    dealer: 'Բաժանող՝ {seat}',
-    contract: '{bid} · {team}',
-    tricks: 'Վերցումներ {we}:{they}',
-    combos: 'Կոմբ.՝ {team} +{points}',
-  },
-
-  table: {
-    dealer: 'Բաժանող',
-    dealerChip: 'Բ',
-    partner: 'զուգընկեր',
-    opponent: 'մրցակից',
-    yourTurn: 'Ձեր\nքայլը',
-    redeal: 'Բոլորը պաս ասացին — վերաբաժանում',
-    rotate: 'Պահեք հեռախոսը ուղղահայաց',
+    scoreAria: 'Խաղի հաշիվ՝ մենք {we}, նրանք {they}',
+    dealPointsAria: 'Այս բաժանման միավորները՝ մենք {we}, նրանք {they}',
+    contractAria: 'Պատվեր՝ {bid} — {team}',
+    lastTrick: 'Վերջին',
+    firstPlayer: 'Առաջինը խաղում է',
+    revealAria: 'Կոմբինացիա՝ {seat}',
   },
 
   bidding: {
-    yourBid: 'Ձեր հայտը',
-    current: 'հիմա՝ {bid}',
     pass: 'Պաս',
+    play: 'Քայլ',
+    less: 'Պակաս',
+    more: 'Ավելի',
     contra: 'Կոնտր',
     recontra: 'Ռեկոնտր',
-    addOffer: 'Ավելացնե՞լ պատվերը',
-    decline: 'Ոչ',
   },
 
-  dealResult: {
-    aria: 'Բաժանման արդյունքը',
-    title: 'Բաժանումն ավարտվեց',
-    contract: 'Պատվեր՝ {bid} — {team} ({declarer})',
-    made: 'Պատվերը կատարվեց',
-    failed: 'Պատվերը ձախողվեց',
-    multiplier: 'պատվեր ×{n}',
-    capot: 'Կապուտ — բոլոր վերցումները «{team}» թիմինն են',
-    cardPoints: 'Քարտերի միավորներ',
-    comboPoints: 'Կոմբինացիաներ',
-    blotPoints: 'Բլոտ',
-    totalPoints: 'Ընդամենը միավոր',
-    recorded: 'Գրանցված բալեր',
-    overall: 'Ընդհանուր հաշիվ',
-    nextDeal: 'Հաջորդ բաժանում',
-    matchResult: 'Խաղի արդյունքը',
+  declare: { yes: 'Հայտարարել', no: 'Չհայտարարել' },
+
+  round: {
+    title: 'Ռաունդի արդյունքը',
+    us: 'Մեր թիմը',
+    them: 'Նրանց թիմը',
+    cards: 'Հավաքած միավորներ',
+    contract: 'Խաղադրույք',
+    blot: 'Բլոտ',
+    failed: 'Պատվերը չկատարվեց',
+    total: 'Միավոր՝',
   },
 
   matchOver: {
@@ -106,6 +86,7 @@ export const hy: Messages = {
 
   menu: {
     newGame: 'Նոր խաղ',
+    match: 'Խաղ մինչև {target} · բաժանում {n}',
     language: 'Լեզու',
     close: 'Փակել',
   },

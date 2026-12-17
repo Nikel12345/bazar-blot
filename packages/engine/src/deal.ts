@@ -1,9 +1,9 @@
 import { STRAINS, cardPoints, cardId, isTrump, sameCard, type Card } from './cards';
 import { bidValuesAbove, sameCall, type Bid, type Call, type Contract } from './bidding';
-import { BLOT_POINTS, findBlotSeat, resolveDeclarations, type Declarations } from './combinations';
+import { BLOT_POINTS, findBlotSeat, findCombinations, resolveDeclarations, type Declarations } from './combinations';
 import { legalCards, trickWinner, type PlayedCard, type Trick } from './play';
 import { LAST_TRICK_POINTS, TRICKS_PER_DEAL, scoreDeal, type DealResult, type Pair } from './scoring';
-import { nextSeat, partnerOf, seatsFrom, teamOf, type Seat } from './seats';
+import { nextSeat, seatsFrom, teamOf, type Seat } from './seats';
 
 export const HAND_SIZE = 8;
 
@@ -14,7 +14,9 @@ export const HAND_SIZE = 8;
 export type DealPhase = 'bidding' | 'playing' | 'finished' | 'redeal';
 
 export type PlayAction = { type: 'play'; seat: Seat; card: Card };
-export type Action = Call | PlayAction;
+/** Перед первым ходом игрок с комбинацией решает, объявлять ли её. */
+export type DeclareAction = { type: 'declare'; seat: Seat; declare: boolean };
+export type Action = Call | PlayAction | DeclareAction;
 
 export interface BiddingState {
   calls: Call[];
@@ -24,10 +26,11 @@ export interface BiddingState {
   recontra: Seat | null;
   /** Пасов подряд после последней заявки. */
   passesInRow: number;
-  /** Очередь игроков, которым сейчас предлагается «добавить заказ». */
+  /**
+   * «Добавить заказ»: после трёх пасов заказавший может поднять свою заявку или спасовать.
+   * Поднял — торг идёт дальше по кругу, и после новых трёх пасов предложение повторяется.
+   */
   addOffer: Seat[] | null;
-  /** Каждая команда получает предложение «добавить заказ» не больше одного раза за раздачу. */
-  addOfferUsed: [boolean, boolean];
 }
 
 export interface DealState {
@@ -41,6 +44,9 @@ export interface DealState {
   hands: Card[][];
   bidding: BiddingState;
   contract: Contract | null;
+  /** Решение каждого игрока на первой взятке: объявил комбинацию (true), нет (false), ещё не решал (null). */
+  declared: (boolean | null)[];
+  /** Комбинации объявивших; считаются, когда закончилась первая взятка. */
   declarations: Declarations | null;
   blotSeat: Seat | null;
   /** Сыгранные взятки; последняя может быть ещё не закончена. */
@@ -89,9 +95,9 @@ export function dealFromHands(dealer: Seat, hands: readonly (readonly Card[])[])
       recontra: null,
       passesInRow: 0,
       addOffer: null,
-      addOfferUsed: [false, false],
     },
     contract: null,
+    declared: [null, null, null, null],
     declarations: null,
     blotSeat: null,
     tricks: [],
@@ -126,9 +132,21 @@ export function legalCalls(deal: DealState, seat: Seat): Call[] {
   return calls;
 }
 
+/** Есть ли у игрока что объявить, и не решил ли он это уже. */
+export function mustDecideDeclaration(deal: DealState, seat: Seat): boolean {
+  if (deal.phase !== 'playing' || deal.tricks.length !== 1 || deal.declared[seat] !== null) return false;
+  return findCombinations(deal.initialHands[seat], deal.contract!.strain).length > 0;
+}
+
 /** Все допустимые действия игрока прямо сейчас. */
 export function legalActions(deal: DealState, seat: Seat): Action[] {
   if (deal.phase === 'bidding') return legalCalls(deal, seat);
+  if (deal.phase === 'playing' && seat === deal.turn && mustDecideDeclaration(deal, seat)) {
+    return [
+      { type: 'declare', seat, declare: true },
+      { type: 'declare', seat, declare: false },
+    ];
+  }
   if (deal.phase === 'playing' && seat === deal.turn) {
     const trick = currentTrick(deal)!;
     return legalCards(deal.hands[seat], trick.cards, deal.contract!.strain, seat).map(
@@ -142,6 +160,7 @@ export function legalActions(deal: DealState, seat: Seat): Action[] {
 export function applyAction(deal: DealState, action: Action): DealState {
   const next = structuredClone(deal);
   if (action.type === 'play') applyPlay(next, action);
+  else if (action.type === 'declare') applyDeclare(next, action);
   else applyCall(next, action);
   return next;
 }
@@ -169,12 +188,9 @@ function applyCall(deal: DealState, call: Call): void {
     }
     case 'pass': {
       if (b.addOffer) {
-        b.addOffer.shift();
-        if (b.addOffer.length > 0) deal.turn = b.addOffer[0];
-        else {
-          b.addOffer = null;
-          finishBidding(deal);
-        }
+        // Заказавший не стал поднимать заявку — торг окончен.
+        b.addOffer = null;
+        finishBidding(deal);
         return;
       }
       b.passesInRow++;
@@ -187,14 +203,11 @@ function applyCall(deal: DealState, call: Call): void {
         return;
       }
       if (b.passesInRow === 3) {
-        const team = teamOf(b.high.seat);
-        if (!b.addOfferUsed[team] && b.high.value !== 'capot') {
-          // «Добавить заказ»: команда-победитель торга один раз может поднять свою заявку.
-          b.addOfferUsed[team] = true;
-          b.addOffer = [b.high.seat, partnerOf(b.high.seat)];
-          deal.turn = b.high.seat;
-        } else {
+        if (b.high.value === 'capot') {
           finishBidding(deal);
+        } else {
+          b.addOffer = [b.high.seat];
+          deal.turn = b.high.seat;
         }
       }
       return;
@@ -220,11 +233,25 @@ function finishBidding(deal: DealState): void {
     contra: b.contra !== null,
     recontra: b.recontra !== null,
   };
-  deal.declarations = resolveDeclarations(deal.initialHands, high.strain, deal.firstPlayer);
+  deal.declared = [null, null, null, null];
+  deal.declarations = null;
   deal.blotSeat = findBlotSeat(deal.initialHands, high.strain);
   deal.phase = 'playing';
   deal.turn = deal.firstPlayer;
   deal.tricks = [{ leader: deal.firstPlayer, cards: [], winner: null }];
+}
+
+function applyDeclare(deal: DealState, action: DeclareAction): void {
+  if (deal.turn !== action.seat || !mustDecideDeclaration(deal, action.seat)) {
+    throw new IllegalActionError(`Игроку ${action.seat} сейчас нечего объявлять`);
+  }
+  deal.declared[action.seat] = action.declare;
+}
+
+/** Засчитываются только комбинации тех, кто их объявил. */
+function resolveFirstTrickDeclarations(deal: DealState): void {
+  const hands = deal.initialHands.map((hand, seat) => (deal.declared[seat] ? hand : []));
+  deal.declarations = resolveDeclarations(hands, deal.contract!.strain, deal.firstPlayer);
 }
 
 function applyPlay(deal: DealState, action: PlayAction): void {
@@ -232,6 +259,8 @@ function applyPlay(deal: DealState, action: PlayAction): void {
     throw new IllegalActionError(`Сейчас не ход игрока ${action.seat}`);
   }
   const seat = action.seat;
+  // Пошёл, не решив, — комбинация объявляется (так же сайт поступает с игроком, у которого вышло время).
+  if (mustDecideDeclaration(deal, seat)) deal.declared[seat] = true;
   const strain = deal.contract!.strain;
   const trick = currentTrick(deal)!;
   const hand = deal.hands[seat];
@@ -255,6 +284,7 @@ function applyPlay(deal: DealState, action: PlayAction): void {
     return;
   }
   trick.winner = trickWinner(trick.cards, strain);
+  if (deal.tricks.length === 1) resolveFirstTrickDeclarations(deal);
   if (deal.tricks.length === TRICKS_PER_DEAL) {
     deal.phase = 'finished';
     deal.turn = null;

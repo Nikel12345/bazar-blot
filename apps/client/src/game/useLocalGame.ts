@@ -6,6 +6,7 @@ import {
   createRng,
   getPlayerView,
   isDealOver,
+  mustDecideDeclaration,
   shuffle,
   startNextDeal,
   type Action,
@@ -19,7 +20,8 @@ import { DEFAULT_RULES, chooseAction, type CloneRules } from '@blot/bots';
 export const HUMAN: Seat = 0;
 const CLONE: Seat = 2;
 
-const STORAGE_KEY = 'blot.match.v1';
+// v2: в раздаче появилось решение «объявлять / не объявлять»; старые сохранения не подходят.
+const STORAGE_KEY = 'blot.match.v2';
 
 // Отладочные параметры адреса: ?auto — за вас тоже играет бот, ?fast — всё в 6 раз быстрее,
 // ?seed=N — одинаковые раздачи и ходы ботов при каждом запуске (без сохранения партии).
@@ -30,12 +32,17 @@ const SEED = params.get('seed');
 const rng: () => number = SEED !== null ? createRng(Number(SEED) || 1) : Math.random;
 const PERSIST = !AUTO_PLAY && SEED === null;
 
-const DELAY = {
+export const DELAY = {
   bid: 750 * SPEED,
   play: 650 * SPEED,
+  /** Решение бота про объявление комбинации. */
+  declare: 350 * SPEED,
   trickShow: 900 * SPEED,
   trickCollect: 350 * SPEED,
-  redeal: 1600 * SPEED,
+  /** Все спасовали: реплики видны, затем сразу новая раздача. */
+  redeal: 1300 * SPEED,
+  /** «Итоги раунда» закрываются сами. */
+  result: 4500 * SPEED,
   autoNext: 1500 * SPEED,
 };
 
@@ -65,7 +72,7 @@ function loadMatch(): MatchState | null {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const saved = JSON.parse(raw) as MatchState;
-    if (saved?.deal?.hands && Array.isArray(saved.scores)) return saved;
+    if (saved?.deal?.hands && Array.isArray(saved.deal.declared) && Array.isArray(saved.scores)) return saved;
   } catch {
     // повреждённое сохранение — начинаем заново
   }
@@ -163,10 +170,11 @@ export function useLocalGame(cloneRules: CloneRules): LocalGame {
     const { phase, turn } = match.deal;
     if (turn === null || (phase !== 'bidding' && phase !== 'playing')) return;
     if (turn === HUMAN && !AUTO_PLAY) return;
+    const delay = phase === 'bidding' ? DELAY.bid : mustDecideDeclaration(match.deal, turn) ? DELAY.declare : DELAY.play;
     const timer = setTimeout(() => {
       const action = botAction(matchRef.current, turn, cloneRulesRef.current);
       if (action) apply(action);
-    }, phase === 'bidding' ? DELAY.bid : DELAY.play);
+    }, delay);
     return () => clearTimeout(timer);
   }, [match, hold, apply]);
 

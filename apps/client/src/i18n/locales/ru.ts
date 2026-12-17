@@ -36,6 +36,8 @@ export const ru = {
 
   bids: {
     capot: 'Капут',
+    /** Кнопка «капут» в панели торга. */
+    capotShort: 'КП',
     /** Без козыря: коротко — на кнопке и в заявке, полностью — во всплывающей подсказке. */
     noTrump: 'БК',
     noTrumpFull: 'Без козыря',
@@ -44,6 +46,8 @@ export const ru = {
   calls: { pass: 'Пас', contra: 'Контр!', recontra: 'Реконтр!' },
   /** Пометка после заказа: «8 ♠ · контр». */
   doubling: { contra: 'контр', recontra: 'реконтр' },
+  /** Значок на плашке заказа. */
+  doublingMark: { contra: 'К', recontra: 'РК' },
   combos: {
     names: { terz: 'Терз', fifty: '50', hundred: '100', kare: 'Каре' },
     /** «Терз ♥ Т–Д». */
@@ -53,63 +57,39 @@ export const ru = {
   },
   announce: { blot: 'Блот!', reblot: 'Реблот!' },
 
-  topbar: {
-    scoreAria: 'Счёт: мы {we}, они {they}',
-    target: 'до {target}',
-    deal: 'раздача {n}',
+  hud: {
     menu: 'Меню',
-  },
-
-  /** Строка под счётом. */
-  info: {
-    bidding: 'Торг',
-    highBid: 'Заявка: {bid} ({seat})',
-    dealer: 'Сдаёт: {seat}',
-    contract: '{bid} · {team}',
-    tricks: 'Взятки {we}:{they}',
-    combos: 'Комб.: {team} +{points}',
-  },
-
-  table: {
-    dealer: 'Сдаёт',
-    /** Значок сдающего у аватара — одна буква. */
-    dealerChip: 'С',
-    partner: 'партнёр',
-    opponent: 'соперник',
-    /** Отметка на месте вашей карты, в две строки. */
-    yourTurn: 'Ваш\nход',
-    redeal: 'Все спасовали — пересдача',
-    rotate: 'Поверните телефон вертикально',
+    scoreAria: 'Счёт матча: мы {we}, они {they}',
+    dealPointsAria: 'Очки этой раздачи: мы {we}, они {they}',
+    contractAria: 'Заказ: {bid} — {team}',
+    /** Заголовок панели с последней взятой взяткой. */
+    lastTrick: 'Последняя',
+    firstPlayer: 'Первым ходит',
+    revealAria: 'Комбинация: {seat}',
   },
 
   bidding: {
-    yourBid: 'Ваша заявка',
-    current: 'сейчас {bid}',
     pass: 'Пас',
+    /** Кнопка, которая отправляет выбранную заявку. */
+    play: 'Ход',
+    less: 'Меньше',
+    more: 'Больше',
     contra: 'Контр',
     recontra: 'Реконтр',
-    /** «Добавить заказ»: можно поднять заказ, а отказ вместо «Пас» называется «Нет». */
-    addOffer: 'Добавить заказ?',
-    decline: 'Нет',
   },
 
-  dealResult: {
-    aria: 'Итог раздачи',
-    title: 'Раздача окончена',
-    /** {bid} выделяется жирным. */
-    contract: 'Заказ {bid} — {team} ({declarer})',
-    made: 'Заказ выполнен',
-    failed: 'Заказ провален',
-    multiplier: 'заказ ×{n}',
-    capot: 'Капут — все взятки у команды «{team}»',
-    cardPoints: 'Очки за карты',
-    comboPoints: 'Комбинации',
-    blotPoints: 'Блот',
-    totalPoints: 'Всего очков',
-    recorded: 'Записано балов',
-    overall: 'Общий счёт',
-    nextDeal: 'Следующая раздача',
-    matchResult: 'Итог матча',
+  /** Выбор на первом ходу, если есть комбинация. */
+  declare: { yes: 'Объявлять', no: 'Не объявлять' },
+
+  round: {
+    title: 'Итоги раунда',
+    us: 'Наша команда',
+    them: 'Их команда',
+    cards: 'Набранные очки',
+    contract: 'Ставка',
+    blot: 'Блот',
+    failed: 'Контракт не выполнен',
+    total: 'Очки:',
   },
 
   matchOver: {
@@ -120,6 +100,8 @@ export const ru = {
 
   menu: {
     newGame: 'Новая игра',
+    /** Строка в меню: «Игра до 151 · раздача 3». */
+    match: 'Игра до {target} · раздача {n}',
     language: 'Язык',
     close: 'Закрыть',
   },

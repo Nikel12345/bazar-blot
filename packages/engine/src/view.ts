@@ -2,15 +2,15 @@ import type { Card } from './cards';
 import type { BiddingState, Action, DealPhase, DealState } from './deal';
 import { legalActions } from './deal';
 import type { Contract } from './bidding';
-import type { ComboKind, Combination } from './combinations';
+import { bestCombination, findCombinations, type ComboKind, type Combination } from './combinations';
 import type { Trick } from './play';
 import type { DealResult } from './scoring';
 import { seatsFrom, teamOf, type Seat, type Team } from './seats';
 
-/** Объявление на первой взятке: тип лучшей комбинации игрока (null — комбинаций нет). */
+/** Объявление на первой взятке: игрок объявил лучшую комбинацию (её тип видят все). */
 export interface Announcement {
   seat: Seat;
-  kind: ComboKind | null;
+  kind: ComboKind;
   points: number;
 }
 
@@ -46,13 +46,14 @@ function firstTrickComplete(deal: DealState): boolean {
   return deal.tricks.length > 0 && deal.tricks[0].winner !== null;
 }
 
-/** Игрок объявляет комбинацию на первой взятке, когда делает свой ход. */
+/** Кто уже объявил комбинацию на первой взятке — в порядке хода. */
 export function announcementsOf(deal: DealState): Announcement[] {
-  const declarations = deal.declarations;
-  if (!declarations || deal.tricks.length === 0) return [];
-  return deal.tricks[0].cards.map(({ seat }) => {
-    const best = declarations.best[seat];
-    return { seat, kind: best?.kind ?? null, points: best?.points ?? 0 };
+  const strain = deal.contract?.strain;
+  if (!strain || deal.tricks.length === 0) return [];
+  return seatsFrom(deal.firstPlayer).flatMap((seat) => {
+    if (deal.declared[seat] !== true) return [];
+    const best = bestCombination(findCombinations(deal.initialHands[seat], strain), strain);
+    return best ? [{ seat, kind: best.kind, points: best.points }] : [];
   });
 }
 

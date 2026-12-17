@@ -4,6 +4,7 @@ import {
   cardPoints,
   cardPower,
   isTrump,
+  legalCards,
   sameCard,
   teamOf,
   trickWinner,
@@ -40,7 +41,7 @@ const on = (ctx: Ctx, rule: number) => ctx.rules.has(rule);
 
 /** Ход в розыгрыше: заход или ответ на взятку. */
 export function chooseCard(view: PlayerView, rules: CloneRules): Card | null {
-  const legal = view.legalActions.flatMap((a) => (a.type === 'play' ? [a.card] : []));
+  const legal = legalCardsOf(view);
   if (legal.length <= 1) return legal[0] ?? null;
   const k = buildKnowledge(view);
   const ctx: Ctx = { k, rules, legal };
@@ -51,6 +52,14 @@ export function chooseCard(view: PlayerView, rules: CloneRules): Card | null {
     (k.hand.length <= ENDGAME_CARDS && !k.capot ? endgameCard(k, legal) : null) ??
     (leading ? chooseLead(ctx) : chooseFollow(ctx));
   return legal.find((c) => sameCard(c, card)) ?? legal[0];
+}
+
+/** Разрешённые карты; пока игрок решает про объявление, считаем их сами — карта всё равно понадобится. */
+function legalCardsOf(view: PlayerView): Card[] {
+  const plays = view.legalActions.flatMap((a) => (a.type === 'play' ? [a.card] : []));
+  if (plays.length > 0 || !view.contract || view.turn !== view.seat) return plays;
+  const trick = view.tricks[view.tricks.length - 1];
+  return trick ? legalCards(view.hand, trick.cards, view.contract.strain, view.seat) : [];
 }
 
 // ───────────────────────────── ответ на взятку ─────────────────────────────

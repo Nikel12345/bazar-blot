@@ -52,35 +52,28 @@ describe('торг', () => {
     expect(deal.bidding.contra).toBeNull();
   });
 
-  it('после трёх пасов команда-победитель один раз может «добавить заказ»', () => {
+  it('после трёх пасов заказавший может «добавить заказ», и так каждый раз', () => {
     let deal = bid(fresh(), 0, 8, 'H');
     deal = pass(pass(pass(deal, 1), 2), 3);
     expect(deal.phase).toBe('bidding');
     expect(deal.turn).toBe(0);
-    expect(deal.bidding.addOffer).toEqual([0, 2]);
+    expect(deal.bidding.addOffer).toEqual([0]);
+    expect(legalActions(deal, 2).some((a) => a.type === 'bid')).toBe(false);
 
-    deal = pass(deal, 0);
-    expect(deal.turn).toBe(2);
-    deal = bid(deal, 2, 9, 'H'); // партнёр поднимает
-    expect(deal.turn).toBe(3);
+    deal = bid(deal, 0, 9, 'H'); // поднял — торг идёт дальше по кругу
+    expect(deal.bidding.addOffer).toBeNull();
+    expect(deal.turn).toBe(1);
 
-    deal = bid(deal, 3, 10, 'S'); // соперник перебивает
-    deal = pass(pass(pass(deal, 0), 1), 2);
-    expect(deal.bidding.addOffer).toEqual([3, 1]); // теперь предложение у команды 1
+    deal = bid(deal, 1, 10, 'S'); // соперник перебивает
+    deal = pass(pass(pass(deal, 2), 3), 0);
+    expect(deal.bidding.addOffer).toEqual([1]); // теперь предложение у нового заказавшего
+    deal = bid(deal, 1, 11, 'S');
+    deal = pass(pass(pass(deal, 2), 3), 0);
+    expect(deal.bidding.addOffer).toEqual([1]); // и снова
 
-    deal = pass(pass(deal, 3), 1);
+    deal = pass(deal, 1);
     expect(deal.phase).toBe('playing');
-    expect(deal.contract).toMatchObject({ declarer: 3, value: 10, strain: 'S' });
-  });
-
-  it('второго предложения «добавить заказ» той же команде нет', () => {
-    let deal = bid(fresh(), 0, 8, 'H');
-    deal = pass(pass(pass(deal, 1), 2), 3);
-    deal = pass(deal, 0);
-    deal = bid(deal, 2, 9, 'H');
-    deal = pass(pass(pass(deal, 3), 0), 1);
-    expect(deal.phase).toBe('playing');
-    expect(deal.contract).toMatchObject({ declarer: 2, value: 9 });
+    expect(deal.contract).toMatchObject({ declarer: 1, value: 11, strain: 'S' });
   });
 
   it('после капута заявлять больше нельзя, «добавить заказ» не предлагается', () => {
@@ -93,12 +86,12 @@ describe('торг', () => {
     expect(deal.contract?.value).toBe('capot');
   });
 
-  it('по окончании торга считаются комбинации и блот', () => {
+  it('по окончании торга известен блот, а комбинации считаются после первой взятки', () => {
     let deal = bid(fresh(), 0, 8, 'H');
     deal = pass(pass(pass(deal, 1), 2), 3);
-    deal = pass(pass(deal, 0), 2);
-    expect(deal.declarations?.winnerSeat).toBe(1); // «100» в бубнах
-    expect(deal.declarations?.points).toEqual([0, 140]); // 100 + два терза партнёра
+    deal = pass(deal, 0);
+    expect(deal.phase).toBe('playing');
+    expect(deal.declarations).toBeNull();
     expect(deal.blotSeat).toBe(2);
     expect(deal.turn).toBe(0);
   });

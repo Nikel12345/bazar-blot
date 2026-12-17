@@ -28,11 +28,13 @@ export const en: Messages = {
 
   bids: {
     capot: 'Capot',
+    capotShort: 'CAP',
     noTrump: 'NT',
     noTrumpFull: 'No trumps',
   },
   calls: { pass: 'Pass', contra: 'Contra!', recontra: 'Recontra!' },
   doubling: { contra: 'contra', recontra: 'recontra' },
+  doublingMark: { contra: 'C', recontra: 'RC' },
   combos: {
     names: { terz: 'Terz', fifty: '50', hundred: '100', kare: 'Four of a kind' },
     sequence: '{name} {suit} {from}–{to}',
@@ -40,58 +42,36 @@ export const en: Messages = {
   },
   announce: { blot: 'Blot!', reblot: 'Reblot!' },
 
-  topbar: {
-    scoreAria: 'Score: us {we}, them {they}',
-    target: 'to {target}',
-    deal: 'deal {n}',
+  hud: {
     menu: 'Menu',
-  },
-
-  info: {
-    bidding: 'Bidding',
-    highBid: 'Bid: {bid} ({seat})',
-    dealer: 'Dealer: {seat}',
-    contract: '{bid} · {team}',
-    tricks: 'Tricks {we}:{they}',
-    combos: 'Combos: {team} +{points}',
-  },
-
-  table: {
-    dealer: 'Dealer',
-    dealerChip: 'D',
-    partner: 'partner',
-    opponent: 'opponent',
-    yourTurn: 'Your\nturn',
-    redeal: 'Everyone passed — redeal',
-    rotate: 'Turn your phone upright',
+    scoreAria: 'Match score: us {we}, them {they}',
+    dealPointsAria: 'Points this deal: us {we}, them {they}',
+    contractAria: 'Contract: {bid} — {team}',
+    lastTrick: 'Last trick',
+    firstPlayer: 'Leads first',
+    revealAria: 'Combination: {seat}',
   },
 
   bidding: {
-    yourBid: 'Your bid',
-    current: 'now {bid}',
     pass: 'Pass',
+    play: 'Bid',
+    less: 'Lower',
+    more: 'Higher',
     contra: 'Contra',
     recontra: 'Recontra',
-    addOffer: 'Raise the contract?',
-    decline: 'No',
   },
 
-  dealResult: {
-    aria: 'Deal result',
-    title: 'Deal over',
-    contract: 'Contract {bid} — {team} ({declarer})',
-    made: 'Contract made',
+  declare: { yes: 'Declare', no: 'Don’t declare' },
+
+  round: {
+    title: 'Round result',
+    us: 'Our team',
+    them: 'Their team',
+    cards: 'Card points',
+    contract: 'Contract',
+    blot: 'Blot',
     failed: 'Contract failed',
-    multiplier: 'contract ×{n}',
-    capot: 'Capot — every trick went to “{team}”',
-    cardPoints: 'Card points',
-    comboPoints: 'Combinations',
-    blotPoints: 'Blot',
-    totalPoints: 'Total points',
-    recorded: 'Game points',
-    overall: 'Match score',
-    nextDeal: 'Next deal',
-    matchResult: 'Match result',
+    total: 'Points:',
   },
 
   matchOver: {
@@ -102,6 +82,7 @@ export const en: Messages = {
 
   menu: {
     newGame: 'New game',
+    match: 'Playing to {target} · deal {n}',
     language: 'Language',
     close: 'Close',
   },

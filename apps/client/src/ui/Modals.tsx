@@ -1,81 +1,66 @@
-import type { DealResult, Pair, Team } from '@blot/engine';
-import { bidLabel, doublingSuffix } from '../game/labels';
-import { format, formatNodes } from '../i18n/format';
+import type { DealResult, Pair, PlayerView, Team } from '@blot/engine';
+import { format } from '../i18n/format';
 import { useI18n } from '../i18n/I18nProvider';
 import { LOCALES, LOCALE_CODES } from '../i18n/locales';
 
-interface DealResultModalProps {
+interface RoundResultProps {
   result: DealResult;
-  scores: Pair;
-  nextLabel: string;
-  onNext: () => void;
+  view: PlayerView;
+  onContinue: () => void;
 }
 
-/** Итог раздачи: из чего сложились очки и сколько балов записано. */
-export function DealResultModal({ result, scores, nextLabel, onNext }: DealResultModalProps) {
+/**
+ * «Итоги раунда» на столе: по колонке на команду — набранные очки, ставка, комбинации, блот —
+ * и итог. Закрывается сам; нажатие закрывает сразу.
+ */
+export function RoundResult({ result, view, onContinue }: RoundResultProps) {
   const { m } = useI18n();
-  const { contract } = result;
-  const rows: Array<[string, Pair]> = [
-    [m.dealResult.cardPoints, result.cardPoints],
-    [m.dealResult.comboPoints, result.comboPoints],
-    [m.dealResult.blotPoints, result.blotPoints],
-    [m.dealResult.totalPoints, result.totalPoints],
-  ];
-
+  const leading: Team | null = result.score[0] === result.score[1] ? null : result.score[0] > result.score[1] ? 0 : 1;
   return (
-    <div className="overlay">
-      <div className="modal" role="dialog" aria-label={m.dealResult.aria}>
-        <h2>{m.dealResult.title}</h2>
-        <div className="contract-line">
-          {formatNodes(m.dealResult.contract, {
-            bid: <b>{bidLabel(m, contract.value, contract.strain)}</b>,
-            team: m.teams[contract.team],
-            declarer: m.seats[contract.declarer],
-          })}
-          {doublingSuffix(m, contract.contra, contract.recontra)}
-        </div>
-        <div className={`verdict ${result.made ? 'made' : 'failed'}`}>
-          {result.made ? m.dealResult.made : m.dealResult.failed}
-          {result.multiplier > 1 && (
-            <span className="muted-dark"> · {format(m.dealResult.multiplier, { n: result.multiplier })}</span>
-          )}
-        </div>
-        {result.capotTeam !== null && (
-          <div className="verdict capot">{format(m.dealResult.capot, { team: m.teams[result.capotTeam] })}</div>
-        )}
-        <table className="result-table">
-          <thead>
-            <tr>
-              <th />
-              <th className="we">{m.teams[0]}</th>
-              <th className="they">{m.teams[1]}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(([label, pair]) => (
-              <tr key={label}>
-                <td>{label}</td>
-                <td>{pair[0]}</td>
-                <td>{pair[1]}</td>
-              </tr>
-            ))}
-            <tr className="total">
-              <td>{m.dealResult.recorded}</td>
-              <td>+{result.score[0]}</td>
-              <td>+{result.score[1]}</td>
-            </tr>
-            <tr>
-              <td>{m.dealResult.overall}</td>
-              <td>{scores[0]}</td>
-              <td>{scores[1]}</td>
-            </tr>
-          </tbody>
-        </table>
-        <button className="btn-primary" onClick={onNext} autoFocus>
-          {nextLabel}
-        </button>
+    <div className="round-result" role="dialog" aria-label={m.round.title} onClick={onContinue}>
+      <h2>{m.round.title}</h2>
+      <div className="round-cols">
+        {([0, 1] as const).map((team) => (
+          <div key={team} className="round-col">
+            <h3>{team === 0 ? m.round.us : m.round.them}</h3>
+            <RoundLines result={result} view={view} team={team} />
+          </div>
+        ))}
+      </div>
+      <div className="round-foot">
+        {([0, 1] as const).map((team) => (
+          <div key={team} className={`round-total ${team === leading ? 'leading' : ''}`}>
+            <span>{m.round.total}</span>
+            <b>{result.score[team]}</b>
+          </div>
+        ))}
       </div>
     </div>
+  );
+}
+
+function RoundLines({ result, view, team }: { result: DealResult; view: PlayerView; team: Team }) {
+  const { m } = useI18n();
+  if (!result.made && team === result.contract.team) {
+    return <div className="round-line muted">{m.round.failed}</div>;
+  }
+  const lines = result.lines[team];
+  const rows: Array<[string, number]> = [[m.round.cards, lines.cards]];
+  if (lines.contract > 0) rows.push([m.round.contract, lines.contract]);
+  // Засчитанные комбинации идут той команде, которой записаны их балы (с контром или при провале — победителю).
+  if (lines.combos > 0) {
+    for (const { combo } of view.shownCombos ?? []) rows.push([m.combos.names[combo.kind], combo.points / 10]);
+  }
+  if (lines.blot > 0) rows.push([m.round.blot, lines.blot]);
+  return (
+    <>
+      {rows.map(([label, value], i) => (
+        <div key={i} className="round-line">
+          <span>{label}</span>
+          <b>+{value}</b>
+        </div>
+      ))}
+    </>
   );
 }
 
@@ -90,11 +75,16 @@ export function MatchOverModal({ winner, scores, onNewGame }: MatchOverModalProp
   const won = winner === 0;
   return (
     <div className="overlay">
-      <div className="modal center-text" role="dialog" aria-label={m.matchOver.aria}>
+      <div className={`match-over ${won ? 'won' : 'lost'}`} role="dialog" aria-label={m.matchOver.aria}>
         <div className="trophy">{won ? '🏆' : '🃏'}</div>
         <h2>{won ? m.matchOver.won : m.matchOver.lost}</h2>
         <div className="final-score">
-          <span className="we">{m.teams[0]} {scores[0]}</span> : <span className="they">{scores[1]} {m.teams[1]}</span>
+          <span>
+            {m.teams[0]} <b>{scores[0]}</b>
+          </span>
+          <span>
+            <b>{scores[1]}</b> {m.teams[1]}
+          </span>
         </div>
         <button className="btn-primary" onClick={onNewGame} autoFocus>
           {m.menu.newGame}
@@ -105,17 +95,20 @@ export function MatchOverModal({ winner, scores, onNewGame }: MatchOverModalProp
 }
 
 interface MenuProps {
+  target: number;
+  dealNumber: number;
   onNewGame: () => void;
   onCloneSettings: () => void;
   onClose: () => void;
 }
 
 /** Меню. Выбор языка показывается, когда в игре больше одного языка. */
-export function Menu({ onNewGame, onCloneSettings, onClose }: MenuProps) {
+export function Menu({ target, dealNumber, onNewGame, onCloneSettings, onClose }: MenuProps) {
   const { m, locale, setLocale } = useI18n();
   return (
     <div className="menu-backdrop" onClick={onClose}>
       <div className="menu" onClick={(e) => e.stopPropagation()}>
+        <div className="menu-caption">{format(m.menu.match, { target, n: dealNumber })}</div>
         <button onClick={onNewGame}>{m.menu.newGame}</button>
         <button onClick={onCloneSettings}>{m.clone.title}</button>
         {LOCALE_CODES.length > 1 && (

@@ -14,6 +14,8 @@ export { chooseCard } from './play';
 export function chooseAction(view: PlayerView, rules: CloneRules = DEFAULT_RULES): Action | null {
   if (view.phase === 'bidding') return chooseCall(view, rules);
   if (view.phase === 'playing' && view.turn === view.seat) {
+    // Комбинацию бот объявляет всегда, как боты на сайте.
+    if (view.legalActions.some((a) => a.type === 'declare')) return { type: 'declare', seat: view.seat, declare: true };
     const card = chooseCard(view, rules);
     return card ? { type: 'play', seat: view.seat, card } : null;
   }

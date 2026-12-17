@@ -5,7 +5,6 @@ import {
   legalActions,
   parseCard,
   parseCards,
-  partnerOf,
   seatsFrom,
   type BidValue,
   type Card,
@@ -55,13 +54,15 @@ export function startPlay(hands: Card[][], strain: Strain, dealer: Seat): DealSt
   deal = bid(deal, first, 8, strain);
   for (const seat of others) deal = pass(deal, seat);
   deal = pass(deal, first); // отказ от «добавить заказ»
-  deal = pass(deal, partnerOf(first));
   return deal;
 }
 
 /** Допустимые карты игрока в виде отсортированных строк. */
+/** Какими картами можно пойти (если сначала надо решить про объявление — после решения). */
 export function legalIds(deal: DealState, seat: Seat): string[] {
-  return legalActions(deal, seat)
+  const deciding = legalActions(deal, seat).some((a) => a.type === 'declare');
+  const ready = deciding ? applyAction(deal, { type: 'declare', seat, declare: true }) : deal;
+  return legalActions(ready, seat)
     .flatMap((a) => (a.type === 'play' ? [cardId(a.card)] : []))
     .sort();
 }

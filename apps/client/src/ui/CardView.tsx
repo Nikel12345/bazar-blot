@@ -1,4 +1,3 @@
-import type { CSSProperties } from 'react';
 import type { Card } from '@blot/engine';
 import { SUIT_SYMBOL, isRed } from '../game/labels';
 import { format } from '../i18n/format';
@@ -26,6 +25,3 @@ export function CardView({ card, className = '' }: CardViewProps) {
   );
 }
 
-export function CardBack({ style }: { style?: CSSProperties }) {
-  return <div className="card-back" style={style} />;
-}

@@ -119,7 +119,9 @@ function playUntil(d: DealState, trick: number, cards: number, rules: CloneRules
 }
 
 function playedCard(d: DealState, seat: Seat, rules: CloneRules = DEFAULT_RULES): string {
-  const action = chooseAction(getPlayerView(d, seat), rules);
+  let action = chooseAction(getPlayerView(d, seat), rules);
+  // Сначала бот решает про объявление комбинации, потом выбирает карту.
+  if (action?.type === 'declare') action = chooseAction(getPlayerView(applyAction(d, action), seat), rules);
   return action?.type === 'play' ? cardId(action.card) : '';
 }
 
