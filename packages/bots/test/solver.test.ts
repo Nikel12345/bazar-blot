@@ -52,6 +52,16 @@ describe('точный розыгрыш с открытыми картами', (
     }
   });
 
+  it('совпадает с полным перебором на случайных тройках карт при любом козыре', { timeout: 60_000 }, () => {
+    const rng = createRng(3);
+    for (let i = 0; i < 1000; i++) {
+      const hands = randomHands(rng).map((hand) => hand.slice(0, 3));
+      const strain = STRAINS[i % 5];
+      const turn = (i % 4) as Seat;
+      expect(solveOpen(hands, [], turn, strain, 0), `${strain} ${i}`).toBe(bruteForce(hands, [], turn, strain, 0));
+    }
+  });
+
   it.runIf(env('BENCH'))('скорость', { timeout: 600_000 }, () => {
     const rng = createRng(9);
     const bot = botPlayer();

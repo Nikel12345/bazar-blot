@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { IllegalActionError, applyAction, getPlayerView, legalActions, parseCard } from '../src';
+import {
+  IllegalActionError,
+  applyAction,
+  cardId,
+  getPlayerView,
+  legalActions,
+  legalCards,
+  parseCard,
+  parseCards,
+  type Seat,
+} from '../src';
 import { DEAL_A, DEAL_B, ids, legalIds, play, startPlay } from './helpers';
 
 describe('правила хода (козырь — черви)', () => {
@@ -37,7 +47,7 @@ describe('правила хода (козырь — черви)', () => {
     expect(legalIds(deal, 1)).toEqual(ids('10H AH'));
   });
 
-  it('нечем перебить козырь соперника — кладётся любой козырь', () => {
+  it('нечем перебить козырь соперника — козырять не обязательно, можно любую карту', () => {
     let deal = startPlay(DEAL_A, 'H', 3);
     deal = play(deal, 0, 'AS');
     deal = play(deal, 1, '10H');
@@ -46,7 +56,15 @@ describe('правила хода (козырь — черви)', () => {
     deal = play(deal, 1, 'AD');
     expect(legalIds(deal, 2)).toEqual(ids('KH QH'));
     deal = play(deal, 2, 'KH');
-    expect(legalIds(deal, 3)).toEqual(ids('7H 8H'));
+    expect(legalIds(deal, 3)).toEqual(ids('7H 8H 8C 9C JC QC KC'));
+  });
+
+  it('соперник пошёл с бубны, партнёр козырнул, соперник перебил', () => {
+    const trick = (['KD', 'QH', 'AH'] as const).map((id, i) => ({ seat: (i + 1) as Seat, card: parseCard(id) }));
+    const legal = (hand: string) => legalCards(parseCards(hand), trick, 'H', 0).map(cardId).sort();
+    expect(legal('7H 10H AS 7C')).toEqual(ids('7H 10H AS 7C')); // мои козыри младше туза
+    expect(legal('7H 9H AS 7C')).toEqual(['9H']); // девятка старше — обязан перебить
+    expect(legal('7D 9H AS 7C')).toEqual(['7D']); // бубна есть — в масть
   });
 
   it('при ходе с козыря нужно перебить старший козырь, даже партнёра', () => {

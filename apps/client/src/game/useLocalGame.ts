@@ -13,7 +13,7 @@ import {
   type MatchState,
   type Seat,
 } from '@blot/engine';
-import { DEFAULT_RULES, chooseAction, type CloneRules } from '@blot/bots';
+import { OPPONENT_RULES, chooseAction, type CloneRules } from '@blot/bots';
 import { DELAY, HUMAN, useTrickHold, type Game } from './game';
 
 /** Партнёр-клон сидит напротив вас, на месте 2 (вверху). */
@@ -57,10 +57,10 @@ function completedTrick(prev: MatchState, next: MatchState): number | null {
 
 /**
  * Ход бота на месте `seat`. Бот видит только то, что видел бы игрок за этим местом.
- * Клон играет по настройкам игрока, соперники — по настройкам по умолчанию.
+ * Клон играет по настройкам игрока, соперники — по старым пунктам из rules.md.
  */
 function botAction(match: MatchState, seat: Seat, cloneRules: CloneRules): Action | null {
-  const rules = seat === CLONE ? cloneRules : DEFAULT_RULES;
+  const rules = seat === CLONE ? cloneRules : OPPONENT_RULES;
   return chooseAction(getPlayerView(match.deal, seat), rules);
 }
 

@@ -177,15 +177,11 @@ class Search {
       for (let i = start; i < this.len; i++) {
         if (this.cardAt[i] >> 3 === this.trump) topTrump = Math.max(topTrump, this.cardAt[i] & 7);
       }
-      const overTrump = (trumps: number) => {
-        const higher = trumps & ~((1 << (this.trump * 8 + topTrump + 1)) - 1);
-        return higher !== 0 ? higher : trumps;
-      };
-      if (led === this.trump) legal = follow !== 0 ? overTrump(follow) : hand;
+      const higherTrumps = () => hand & (((0xff << (topTrump + 1)) & 0xff) << (this.trump * 8));
+      if (led === this.trump) legal = higherTrumps() || follow || hand;
       else if (follow !== 0) legal = follow;
       else if (this.trump >= 0 && teamOf(this.winner(start) as Seat) !== teamOf(turn as Seat)) {
-        const trumps = hand & (0xff << (this.trump * 8));
-        legal = trumps !== 0 ? overTrump(trumps) : hand;
+        legal = higherTrumps() || hand;
       }
     }
     // Чужие карты на руках и во взятке: если такая лежит между двумя моими, эти две не равноценны.

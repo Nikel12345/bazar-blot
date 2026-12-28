@@ -29,22 +29,41 @@ import {
   trickPoints,
   type Knowledge,
 } from './knowledge';
-import type { CloneRules } from './rules';
+import { hasLongSuit, isLongSuit } from './handCombos';
+import { isActive, type CloneRules } from './rules';
+import {
+  bidStrain,
+  initialHand,
+  lastBidSuit,
+  myTrumps,
+  partnerAceSequenceSuits,
+  partnerAceSignals,
+  partnerFirstTrumpDiscard,
+  partnerRaisedMe,
+  partnerRefusedSuits,
+  partnerTenSequenceSuits,
+  playedBy,
+  saidContra,
+  teamOrder,
+  type TeamOrder,
+} from './signals';
 
 interface Ctx {
   k: Knowledge;
   rules: CloneRules;
   legal: Card[];
+  /** Кто в нашей команде назвал козырь или бескозырную; null — заказ у соперников. */
+  order: TeamOrder | null;
 }
 
-const on = (ctx: Ctx, rule: number) => ctx.rules.has(rule);
+const on = (ctx: Ctx, rule: number) => isActive(ctx.rules, rule);
 
 /** Ход в розыгрыше: заход или ответ на взятку. */
 export function chooseCard(view: PlayerView, rules: CloneRules): Card | null {
   const legal = legalCardsOf(view);
   if (legal.length <= 1) return legal[0] ?? null;
   const k = buildKnowledge(view);
-  const ctx: Ctx = { k, rules, legal };
+  const ctx: Ctx = { k, rules, legal, order: teamOrder(k) };
   const leading = k.trick.length === 0;
   // Сначала пункты настройки клона, затем точный расчёт конца раздачи, затем общие правила игры.
   const card =
@@ -175,12 +194,31 @@ function conventionKeep(ctx: Ctx, card: Card): number {
   const { k } = ctx;
   let extra = 0;
   // 37. Партнёр играет козырь — не сбрасывать берущие карты: туза и вторую десятку.
-  if (on(ctx, 37) && k.trump && k.contract.declarer === k.partner && !isTrump(card, k.strain)) {
+  if (on(ctx, 37) && k.trump && partnerOrdered(ctx) && !isTrump(card, k.strain)) {
     if (card.rank === 'A' || (card.rank === '10' && ofSuit(k.hand, card.suit).length === 2)) extra += 25;
+  }
+  // 63. На козырь партнёра десятки не сбрасывать.
+  if (on(ctx, 63) && k.trump && partnerOrdered(ctx) && card.rank === '10' && !isTrump(card, k.strain)) {
+    if (k.trick[0]?.card.suit === k.trump) extra += 30;
+  }
+  // 64. Без козыря бить десятку партнёра тузом только при терзе с тузом.
+  if (on(ctx, 64) && !k.trump && k.declarers && card.rank === 'A' && k.trick.length > 0) {
+    const ten = k.trick.some((p) => p.seat === k.partner && p.card.suit === card.suit && p.card.rank === '10');
+    if (ten && !hasTopTerz(k, card.suit)) extra += 60;
   }
   // 38. Против капута без козыря не сбрасывать третьего короля (король и ещё две карты масти).
   if (on(ctx, 38) && !k.trump && k.capot && !k.declarers && guardsThirdKing(k, card.suit)) extra += 30;
   return extra;
+}
+
+/** Козырь назвал партнёр, даже если последнее слово в торге было за мной. */
+function partnerOrdered({ k, order }: Ctx): boolean {
+  return k.contract.declarer === k.partner || order?.owner === k.partner;
+}
+
+function hasTopTerz(k: Knowledge, suit: Suit): boolean {
+  const hand = initialHand(k);
+  return holds(hand, suit, 'A') && holds(hand, suit, 'K') && holds(hand, suit, 'Q');
 }
 
 function guardsThirdKing(k: Knowledge, suit: Suit): boolean {
@@ -198,11 +236,11 @@ function followConvention(ctx: Ctx): Card | null {
   const risk = partnerWins ? chanceOpponentsBeat(k, winCard, led) : 1;
 
   // 19, 36. Партнёр заказал козырь и пошёл с козыря, а у меня козырей нет.
-  if (k.trump && k.contract.declarer === k.partner && leader === k.partner && led === k.trump) {
+  if (k.trump && partnerOrdered(ctx) && leader === k.partner && led === k.trump) {
     if (!legal.some((c) => isTrump(c, k.strain))) {
       // 19. На первый козырь сбросить обратную масть к своему тузу (туз пик — сбросить крести).
       if (on(ctx, 19) && isFirstTrumpLead(k)) {
-        const signal = reverseSuitSignal(k, legal);
+        const signal = reverseSuitSignal(ctx, legal);
         if (signal) return signal;
       }
       // 36. Сбросить голую десятку.
@@ -217,6 +255,24 @@ function followConvention(ctx: Ctx): Card | null {
   if (on(ctx, 35) && k.trump && !k.declarers && partnerWins && winCard.rank === 'A' && !isTrump(winCard, k.strain)) {
     const tens = legal.filter((c) => c.rank === '10' && !isTrump(c, k.strain));
     if (tens.length > 0 && risk < 0.4) return tens.find((c) => c.suit === led) ?? tens.find((c) => !isMaster(k, c)) ?? tens[0];
+  }
+
+  // 63. Играем мы — на туза партнёра отдать десятку этой масти; без козыря — если он показал терз с тузом.
+  if (on(ctx, 63) && k.declarers && partnerWins && winCard.rank === 'A' && winCard.suit === led && led !== k.trump) {
+    const ten = legal.find((c) => c.suit === led && c.rank === '10');
+    if (ten && (k.trump ? risk < 0.4 : partnerAceSequenceSuits(k).includes(led))) return ten;
+  }
+
+  // 64. Терз с тузом — положить туза на десятку партнёра, чтобы открыть масть.
+  if (on(ctx, 64) && !k.trump && k.declarers && partnerWins && winCard.rank === '10' && hasTopTerz(k, led)) {
+    const ace = legal.find((c) => c.suit === led && c.rank === 'A');
+    if (ace) return ace;
+  }
+
+  // 67. Играют соперники — на их короля всегда класть десятку.
+  if (on(ctx, 67) && !k.declarers && !partnerWins && winCard.rank === 'K' && winCard.suit === led && led !== k.trump) {
+    const ten = legal.find((c) => c.suit === led && c.rank === '10');
+    if (ten) return ten;
   }
 
   // 31. Без козыря на 7-й взятке у партнёра два туза — не перебивать его, ход остаётся у него.
@@ -244,11 +300,14 @@ function isFirstTrumpLead(k: Knowledge): boolean {
   return k.view.tricks.slice(0, k.trickIndex).every((t) => t.cards[0]?.card.suit !== k.trump);
 }
 
-function reverseSuitSignal(k: Knowledge, legal: Card[]): Card | null {
+function reverseSuitSignal(ctx: Ctx, legal: Card[]): Card | null {
+  const { k } = ctx;
   const aces = k.hand.filter((c) => c.rank === 'A' && !isTrump(c, k.strain));
   for (const ace of aces) {
     const target = reverseSuit(ace.suit);
     if (target === k.trump) continue;
+    // 62. Длинную масть с десяткой не сбрасывать.
+    if (on(ctx, 62) && holds(k.hand, target, '10') && ofSuit(k.hand, target).length >= 3) continue;
     const pool = legal.filter((c) => c.suit === target && c.rank !== 'A');
     if (pool.length > 0) return cheapest(pool, k.strain);
   }
@@ -287,7 +346,13 @@ function leadConvention(ctx: Ctx): Card | null {
   // 39. Партнёр заказал капут без козыря: взять свои тузы и отдать ход ему.
   if (on(ctx, 39) && !k.trump && k.capot && k.contract.declarer === k.partner) {
     const aces = k.hand.filter((c) => c.rank === 'A');
-    return aces[0] ?? sideLead(ctx, k.hand);
+    if (!on(ctx, 61)) return aces[0] ?? sideLead(ctx, k.hand);
+    // 61. Взять все свои верные взятки и ходить в масть, которую заказывал партнёр.
+    const masters = k.hand.filter((c) => isMaster(k, c));
+    if (masters.length > 0) return strongest(masters, k.strain);
+    const suit = lastBidSuit(k, k.partner);
+    const cards = suit ? ofSuit(k.hand, suit) : [];
+    return cards.length > 0 ? cheapest(cards, k.strain) : sideLead(ctx, k.hand);
   }
 
   // 28. Против капута после моего контра ходить в масть, которую я заказывал.
@@ -305,6 +370,9 @@ function leadConvention(ctx: Ctx): Card | null {
     }
   }
 
+  const planned = k.capot ? null : k.declarers ? ownContractLead(ctx) : null;
+  if (planned) return planned;
+
   if (k.trump && !k.declarers) {
     // 32. Партнёр зашёл, а взятку взял я — повторить его масть.
     if (on(ctx, 32) && k.trickIndex > 0) {
@@ -315,12 +383,12 @@ function leadConvention(ctx: Ctx): Card | null {
         if (cards.length > 0) return masterOrLowest(k, cards);
       }
     }
-    // 33. Ходить с масти, в которой одна карта (чтобы потом бить козырем).
-    if (on(ctx, 33) && trumps.length > 0) {
-      const singles = SUITS.filter((s) => s !== k.trump && ofSuit(k.hand, s).length === 1)
-        .map((s) => ofSuit(k.hand, s)[0])
-        .filter((c) => c.rank === 'A' || cardPoints(c, k.strain) < 4 || isMaster(k, c));
-      if (singles.length > 0) return singles.find((c) => c.rank === 'A') ?? cheapest(singles, k.strain);
+    const opening = k.capot ? null : defenceLead(ctx);
+    if (opening) return opening;
+    // 33. Ходить с масти, в которой одна карта (чтобы потом бить козырем); 65 — только если козырей мало.
+    if (on(ctx, 33) && trumps.length > 0 && !(on(ctx, 65) && trumps.length >= 3)) {
+      const single = singleCardLead(k);
+      if (single) return single;
     }
   }
 
@@ -340,8 +408,8 @@ function leadConvention(ctx: Ctx): Card | null {
         }
       }
       // 20. Я заказал козырь: после козырей ходить в обратную масть к той, что партнёр сбросил на первый козырь.
-      if (on(ctx, 20) && k.contract.declarer === k.me) {
-        const discard = partnerFirstTrumpDiscard(k);
+      if (on(ctx, 20) && (k.contract.declarer === k.me || (on(ctx, 60) && ctx.order?.owner === k.me))) {
+        const discard = on(ctx, 60) ? partnerRefusedSuits(k)[0] : partnerFirstTrumpDiscard(k);
         if (discard) {
           const cards = ofSuit(k.hand, reverseSuit(discard)).filter((c) => !isTrump(c, k.strain));
           if (cards.length > 0) return masterOrLowest(k, cards);
@@ -358,6 +426,170 @@ function leadConvention(ctx: Ctx): Card | null {
     }
   }
   return null;
+}
+
+/** 55–60. Масть заказа назвал я: чем ходить, зависит от уровня заявки и от того, поддержал ли партнёр. */
+function ownContractLead(ctx: Ctx): Card | null {
+  const { k, order } = ctx;
+  if (!order || order.owner !== k.me) return null;
+  if (!k.trump) return ownNoTrumpLead(ctx, order);
+  if (opponentTrumps(k).length > 0) {
+    if (order.level > 8) return null;
+    return order.support > 0 ? supportedTrumpLead(ctx, order) : lonelyTrumpLead(ctx);
+  }
+  // 59. Заказ от 9 без поддержки: козыри отобраны.
+  return on(ctx, 59) && order.level > 8 && order.support === 0 ? afterTrumpsLead(ctx) : null;
+}
+
+/** 55. Заказал 8, партнёр не поддержал. */
+function lonelyTrumpLead(ctx: Ctx): Card | null {
+  const { k } = ctx;
+  const trumps = myTrumps(k);
+  if (!on(ctx, 55) || trumps.length === 0) return null;
+  const start = ofSuit(initialHand(k), k.trump!);
+  const jack = holds(start, k.trump!, 'J');
+  const nine = holds(start, k.trump!, '9');
+  if (start.length === 3 && jack !== nine) {
+    // Козырь слабый: с козыря не ходить, взять туза и продолжить эту масть.
+    const side = k.hand.filter((c) => !isTrump(c, k.strain));
+    if (side.length === 0) return null;
+    const started = ofSuit(side, myLastAceSuit(k) ?? k.trump!);
+    if (started.length > 0) return masterOrLowest(k, started);
+    const aces = side.filter((c) => c.rank === 'A');
+    return aces.length > 0 ? longestSuitCard(k, aces) : sideLead(ctx, side);
+  }
+  if (start.length < 4) return null;
+  // Валет: пойти с него и повторить козырь. Девятка: выбивать валета дамой, королём или десяткой.
+  if (jack) return isMaster(k, trumps[0]) ? trumps[0] : trumps[trumps.length - 1];
+  const jackOut = k.unseen.some((c) => c.suit === k.trump && c.rank === 'J');
+  return nine && jackOut ? firstRank(trumps, ['Q', 'K', '10']) : null;
+}
+
+/** 56. Заказал 8, партнёр поддержал: у него валет или девятка. */
+function supportedTrumpLead(ctx: Ctx, order: TeamOrder): Card | null {
+  const { k } = ctx;
+  const trumps = myTrumps(k);
+  if (!on(ctx, 56) || trumps.length === 0) return null;
+  const jack: Card = { suit: k.trump!, rank: 'J' };
+  const strongRaise = order.support >= 2;
+  if (strongRaise && holds(trumps, k.trump!, 'J')) return trumps[0];
+  if (strongRaise && playedBy(k, k.me, jack)) {
+    // Валет сыгран — отдать ход партнёру: в козырь на его девятку или в другую масть.
+    return canHold(k, k.partner, { suit: k.trump!, rank: '9' }) ? trumps[trumps.length - 1] : sideLead(ctx, k.hand);
+  }
+  const ledTrump = k.view.tricks.some((t) => t.leader === k.me && t.cards[0]?.card.suit === k.trump);
+  return ledTrump ? null : firstRank(trumps, ['10', 'K', 'Q', '8', '7']);
+}
+
+/** 59. Козыри отобраны: в масть, где игрок показал силу, иначе с короля, а голого туза придержать. */
+function afterTrumpsLead(ctx: Ctx): Card | null {
+  const { k } = ctx;
+  const start = initialHand(k);
+  const wanted = [...partnerTenSequenceSuits(k), ...partnerSuits(k)].filter((s) => holds(start, s, 'A'));
+  for (const suit of wanted) {
+    const cards = ofSuit(k.hand, suit);
+    if (cards.length > 0) return masterOrLowest(k, cards);
+  }
+  const bareAce = k.hand.some((c) => c.rank === 'A' && !isTrump(c, k.strain) && ofSuit(k.hand, c.suit).length === 1);
+  if (!bareAce || partnerAceSignals(k).length > 0) return null;
+  const kings = k.hand.filter((c) => c.rank === 'K' && !isTrump(c, k.strain) && !holds(k.hand, c.suit, 'A'));
+  return kings.length > 0 ? longestSuitCard(k, kings) : null;
+}
+
+/** 57, 58. Без козыря заказал я. */
+function ownNoTrumpLead(ctx: Ctx, order: TeamOrder): Card | null {
+  const { k } = ctx;
+  const start = initialHand(k);
+  if (hasLongSuit(start)) {
+    if (!on(ctx, 57)) return null;
+    // 57. Есть длинная масть: сначала тузы других мастей, потом она вся, затем отдать ход.
+    const masters = k.hand.filter((c) => isMaster(k, c));
+    const others = masters.filter((c) => !isLongSuit(start, c.suit));
+    if (others.length > 0) return strongest(others, k.strain);
+    return masters.length > 0 ? strongest(masters, k.strain) : null;
+  }
+  const aces = k.hand.filter((c) => c.rank === 'A');
+  if (!on(ctx, 58)) return null;
+  // 58. Партнёр не поддержал, а в масти туза четыре карты — туз и повтор масти.
+  if (order.support === 0) {
+    const started = myLastAceSuit(k);
+    const cards = started ? ofSuit(k.hand, started) : [];
+    if (cards.length > 0 && ofSuit(start, started!).length >= 4) return masterOrLowest(k, cards);
+    const long = aces.find((c) => ofSuit(k.hand, c.suit).length >= 4);
+    if (long) return long;
+  }
+  // С тузов не ходить: король другой масти, потом дама, из-под десятки — только королём.
+  const pool = k.hand.filter((c) => !aces.some((a) => a.suit === c.suit));
+  if (aces.length === 0 || pool.length === 0) return null;
+  const kings = pool.filter((c) => c.rank === 'K');
+  if (kings.length > 0) return longestSuitCard(k, kings);
+  const noTen = pool.filter((c) => !holds(k.hand, c.suit, '10'));
+  const queens = noTen.filter((c) => c.rank === 'Q');
+  if (queens.length > 0) return longestSuitCard(k, queens);
+  return noTen.length > 0 ? sideLead(ctx, noTen) : null;
+}
+
+/** 65, 66. Козырь заказали соперники. */
+function defenceLead(ctx: Ctx): Card | null {
+  const { k } = ctx;
+  const trumps = myTrumps(k);
+  if (on(ctx, 66) && k.trickIndex > 0) {
+    // 66. Я взял тузом, а партнёр десятку не дал — повторить масть.
+    const prev = k.view.tricks[k.trickIndex - 1];
+    const led = prev.cards[0].card;
+    const partnersTen = prev.cards.some((p) => p.seat === k.partner && p.card.rank === '10');
+    if (prev.leader === k.me && prev.winner === k.me && led.rank === 'A' && led.suit !== k.trump && !partnersTen) {
+      const cards = ofSuit(k.hand, led.suit);
+      if (cards.length > 0) return masterOrLowest(k, cards);
+    }
+  }
+  if (on(ctx, 65) && k.trickIndex === 0) {
+    if (trumps.length > 0 && trumps.length <= 2) {
+      const single = singleCardLead(k);
+      if (single) return single;
+    }
+    // 65. Заказавший ходит сразу после меня — зайти в козырь, но не девяткой и не тузом.
+    const low = trumps[trumps.length - 1];
+    if (low && k.contract.declarer === seatsAfterMe(k)[0] && low.rank !== '9' && low.rank !== 'A') return low;
+    if (trumps.length >= 3) {
+      const suits = SUITS.filter((s) => s !== k.trump && ofSuit(k.hand, s).length > 0);
+      const long = [...suits].sort((a, b) => ofSuit(k.hand, b).length - ofSuit(k.hand, a).length)[0];
+      const suit = partnerSuits(k).find((s) => suits.includes(s)) ?? long;
+      if (suit) return masterOrLowest(k, ofSuit(k.hand, suit));
+    }
+  }
+  if (!on(ctx, 66)) return null;
+  const aces = k.hand.filter((c) => c.rank === 'A' && !isTrump(c, k.strain) && sideSafety(k, c.suit) >= 0.5);
+  return aces.length > 0 ? longestSuitCard(k, aces) : null;
+}
+
+/** 33. Одиночная карта: туз или дешёвая. */
+function singleCardLead(k: Knowledge): Card | null {
+  const singles = SUITS.filter((s) => s !== k.trump && ofSuit(k.hand, s).length === 1)
+    .map((s) => ofSuit(k.hand, s)[0])
+    .filter((c) => c.rank === 'A' || cardPoints(c, k.strain) < 4 || isMaster(k, c));
+  if (singles.length === 0) return null;
+  return singles.find((c) => c.rank === 'A') ?? cheapest(singles, k.strain);
+}
+
+function firstRank(cards: Card[], ranks: Card['rank'][]): Card | null {
+  for (const rank of ranks) {
+    const card = cards.find((c) => c.rank === rank);
+    if (card) return card;
+  }
+  return null;
+}
+
+/** Масть, в которой я последний раз заходил с некозырного туза. */
+function myLastAceSuit(k: Knowledge): Suit | null {
+  const leads = k.view.tricks.filter((t) => t.leader === k.me && t.cards.length > 0).map((t) => t.cards[0].card);
+  return leads.filter((c) => c.rank === 'A' && c.suit !== k.trump).at(-1)?.suit ?? null;
+}
+
+/** Масти, которые заказывал партнёр, кроме нынешнего козыря. */
+function partnerSuits(k: Knowledge): Suit[] {
+  const suits = k.bids.flatMap((b) => (b.seat === k.partner && b.strain !== 'NT' && b.strain !== k.trump ? [b.strain] : []));
+  return [...new Set(suits)].reverse();
 }
 
 /** Мы заказали козырь. */
@@ -482,6 +714,8 @@ function sideLead(ctx: Ctx, pool: Card[]): Card {
 /** 20, 22. Не ходить в масть, которую партнёр сбросил на первый козырь. */
 function avoidedSuits(ctx: Ctx): Set<Suit> {
   const { k } = ctx;
+  // 60. То же и без козыря, а сброс туза — не отказ от масти.
+  if (on(ctx, 60) && k.declarers) return new Set(partnerRefusedSuits(k));
   const avoid = new Set<Suit>();
   if (k.trump && k.declarers && (on(ctx, 20) || on(ctx, 22))) {
     const discard = partnerFirstTrumpDiscard(k);
@@ -508,11 +742,6 @@ function expectedOpponentTrumps(k: Knowledge): number {
   return sum;
 }
 
-function myTrumps(k: Knowledge): Card[] {
-  if (!k.trump) return [];
-  return ofSuit(k.hand, k.trump).sort((a, b) => cardPower(b, k.strain) - cardPower(a, k.strain));
-}
-
 function masterOrLowest(k: Knowledge, cards: Card[]): Card {
   const master = cards.find((c) => isMaster(k, c));
   return master ?? cheapest(cards, k.strain);
@@ -520,58 +749,4 @@ function masterOrLowest(k: Knowledge, cards: Card[]): Card {
 
 function longestSuitCard(k: Knowledge, cards: Card[]): Card {
   return cards.reduce((best, c) => (ofSuit(k.hand, c.suit).length > ofSuit(k.hand, best.suit).length ? c : best));
-}
-
-function bidStrain(k: Knowledge, seat: Seat, strain: Suit): boolean {
-  return k.bids.some((b) => b.seat === seat && b.strain === strain);
-}
-
-function lastBidSuit(k: Knowledge, seat: Seat): Suit | null {
-  for (let i = k.bids.length - 1; i >= 0; i--) {
-    const b = k.bids[i];
-    if (b.seat === seat && b.strain !== 'NT') return b.strain;
-  }
-  return null;
-}
-
-function saidContra(k: Knowledge, seat: Seat): boolean {
-  return k.view.bidding.calls.some((c) => c.type === 'contra' && c.seat === seat);
-}
-
-/** Партнёр поддержал мою заявку в той же масти (пп. 15, 16: у него валет или девятка). */
-function partnerRaisedMe(k: Knowledge): boolean {
-  const mine = k.bids.findIndex((b) => b.seat === k.me && b.strain === k.trump);
-  return mine >= 0 && k.bids.slice(mine + 1).some((b) => b.seat === k.partner && b.strain === k.trump);
-}
-
-function playedBy(k: Knowledge, seat: Seat, card: Card): boolean {
-  return k.view.tricks.some((t) => t.cards.some((p) => p.seat === seat && sameCard(p.card, card)));
-}
-
-/** Масть, которую партнёр сбросил на первый заход нашей команды с козыря. */
-function partnerFirstTrumpDiscard(k: Knowledge): Suit | null {
-  const trick = k.view.tricks.find((t) => t.cards[0]?.card.suit === k.trump && teamOf(t.leader) === k.team);
-  const discard = trick?.cards.find((p) => p.seat === k.partner);
-  return discard && !isTrump(discard.card, k.strain) ? discard.card.suit : null;
-}
-
-/** 21. Масти, где партнёр сбросил туза на наш козырь или показал терз с тузом. */
-function partnerAceSignals(k: Knowledge): Suit[] {
-  const suits = new Set<Suit>(partnerAceSequenceSuits(k));
-  for (const trick of k.view.tricks) {
-    if (trick.cards[0]?.card.suit !== k.trump || teamOf(trick.leader) !== k.team) continue;
-    const p = trick.cards.find((c) => c.seat === k.partner);
-    if (p && p.card.rank === 'A' && !isTrump(p.card, k.strain)) suits.add(p.card.suit);
-  }
-  return [...suits];
-}
-
-/** Масти показанных партнёром последовательностей до туза (терз, 50, 100 с тузом). */
-function partnerAceSequenceSuits(k: Knowledge): Suit[] {
-  const suits: Suit[] = [];
-  for (const { seat, combo } of k.view.shownCombos ?? []) {
-    if (seat !== k.partner || combo.kind === 'kare' || combo.suit === null || combo.top !== 'A') continue;
-    if (combo.suit !== k.trump) suits.push(combo.suit);
-  }
-  return suits;
 }

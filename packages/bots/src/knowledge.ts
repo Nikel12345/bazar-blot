@@ -127,7 +127,8 @@ export function buildKnowledge(view: PlayerView): Knowledge {
 
 /**
  * Выводы из хода `p` по правилам: не пошёл в масть — масти нет;
- * не перебил козырь, когда был обязан, — старших козырей нет; не козырнул, когда был обязан, — козырей нет.
+ * не перебил козырь соперника — старших козырей нет (младшие могут быть: класть их не обязательно);
+ * не козырнул, когда козырей на столе не было, — козырей нет совсем.
  */
 function learnFromPlay(
   before: PlayedCard[],
@@ -153,8 +154,7 @@ function learnFromPlay(
   }
   const mustTrump = teamOf(trickWinner(before, strain)) !== teamOf(p.seat);
   if (!mustTrump) return;
-  if (!isTrump(p.card, strain)) ceiling[p.seat] = -1;
-  else if (lowerTrump) ceiling[p.seat] = Math.min(ceiling[p.seat], topTrump);
+  if (!isTrump(p.card, strain) || lowerTrump) ceiling[p.seat] = Math.min(ceiling[p.seat], topTrump);
 }
 
 /** Может ли у игрока быть эта карта. */

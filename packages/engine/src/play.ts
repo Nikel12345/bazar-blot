@@ -39,8 +39,8 @@ export function trickWinner(cards: readonly PlayedCard[], strain: Strain): Seat 
  * - В масть ходить обязательно.
  * - При ходе с козыря нужно перебить старший козырь на столе (даже партнёра), если есть чем,
  *   иначе — любой козырь.
- * - Нет масти: если взятку берёт соперник — козырять (перебивая его козырь, если есть чем);
- *   если берёт партнёр — любая карта.
+ * - Нет масти: если взятку берёт соперник — козырять, перебивая его козырь; если перебить нечем
+ *   или взятку берёт партнёр — любая карта.
  */
 export function legalCards(
   hand: readonly Card[],
@@ -57,18 +57,16 @@ export function legalCards(
     -1,
     ...trick.filter((p) => isTrump(p.card, strain)).map((p) => cardPower(p.card, strain)),
   );
-  const overTrump = (trumps: Card[]): Card[] => {
-    const higher = trumps.filter((c) => cardPower(c, strain) > highestTrump);
-    return higher.length > 0 ? higher : trumps;
-  };
+  const higherTrumps = hand.filter((c) => c.suit === trumpSuit && cardPower(c, strain) > highestTrump);
 
-  if (led === trumpSuit) return follow.length > 0 ? overTrump(follow) : [...hand];
+  if (led === trumpSuit) {
+    if (higherTrumps.length > 0) return higherTrumps;
+    return follow.length > 0 ? follow : [...hand];
+  }
   if (follow.length > 0) return follow;
   if (trumpSuit === null) return [...hand];
 
   const winner = trickWinner(trick, strain);
   if (teamOf(winner) === teamOf(seat)) return [...hand];
-
-  const trumps = hand.filter((c) => c.suit === trumpSuit);
-  return trumps.length > 0 ? overTrump(trumps) : [...hand];
+  return higherTrumps.length > 0 ? higherTrumps : [...hand];
 }

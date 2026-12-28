@@ -13,7 +13,7 @@ import {
   type Seat,
   type Strain,
 } from '@blot/engine';
-import { chooseAction, DEFAULT_RULES, type CloneRules } from '../src';
+import { chooseAction, OPPONENT_RULES, type CloneRules } from '../src';
 import { forcedContract } from './sim';
 
 /** Раздача: заданные руки, остальные карты по порядку колоды раздаются тем, у кого руки не заданы. */
@@ -39,7 +39,7 @@ function calls(d: DealState, steps: Step[]): DealState {
   return d;
 }
 
-function botCall(d: DealState, seat: Seat, rules: CloneRules = DEFAULT_RULES): Action | null {
+function botCall(d: DealState, seat: Seat, rules: CloneRules = OPPONENT_RULES): Action | null {
   return chooseAction(getPlayerView(d, seat), rules);
 }
 
@@ -47,7 +47,7 @@ function bid(value: BidValue, strain: Strain, seat: Seat = 0): Action {
   return { type: 'bid', seat, value, strain };
 }
 
-const without = (...numbers: number[]): CloneRules => new Set([...DEFAULT_RULES].filter((n) => !numbers.includes(n)));
+const without = (...numbers: number[]): CloneRules => new Set([...OPPONENT_RULES].filter((n) => !numbers.includes(n)));
 const pass: Action = { type: 'pass', seat: 0 };
 
 describe('торг по настройкам клона', () => {
@@ -111,14 +111,14 @@ describe('торг по настройкам клона', () => {
 });
 
 /** Розыгрыш ботами до момента, когда ходить месту `seat` в `trick`-й взятке с `cards` картами на столе. */
-function playUntil(d: DealState, trick: number, cards: number, rules: CloneRules = DEFAULT_RULES): DealState {
+function playUntil(d: DealState, trick: number, cards: number, rules: CloneRules = OPPONENT_RULES): DealState {
   while (d.tricks.length - 1 < trick || d.tricks[trick].cards.length < cards) {
     d = applyAction(d, chooseAction(getPlayerView(d, d.turn!), rules)!);
   }
   return d;
 }
 
-function playedCard(d: DealState, seat: Seat, rules: CloneRules = DEFAULT_RULES): string {
+function playedCard(d: DealState, seat: Seat, rules: CloneRules = OPPONENT_RULES): string {
   let action = chooseAction(getPlayerView(d, seat), rules);
   // Сначала бот решает про объявление комбинации, потом выбирает карту.
   if (action?.type === 'declare') action = chooseAction(getPlayerView(applyAction(d, action), seat), rules);

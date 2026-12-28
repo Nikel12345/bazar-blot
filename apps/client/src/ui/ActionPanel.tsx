@@ -17,10 +17,34 @@ interface Props {
 /**
  * Панель заявки в центре стола — только в ваш ход торга (и когда предлагается «добавить заказ»).
  * Масть текущей заявки выбрана заранее, число — наименьшее допустимое; «Ход» отправляет заявку.
+ * Контр и реконтр можно сказать и вне очереди: тогда на месте панели только эта кнопка.
  */
 export function BidPanel({ view, act }: Props) {
-  if (view.phase !== 'bidding' || view.turn !== HUMAN) return null;
+  if (view.phase !== 'bidding') return null;
+  if (view.turn !== HUMAN) {
+    if (!findDoubling(view)) return null;
+    return (
+      <div className="bid-panel only-contra" role="group">
+        <DoublingButton view={view} act={act} />
+      </div>
+    );
+  }
   return <BidPanelBody key={view.bidding.calls.length} view={view} act={act} />;
+}
+
+function findDoubling(view: PlayerView) {
+  return view.legalActions.find((a) => a.type === 'contra' || a.type === 'recontra');
+}
+
+function DoublingButton({ view, act }: Props) {
+  const { m } = useI18n();
+  const doubling = findDoubling(view);
+  if (!doubling) return null;
+  return (
+    <button className="btn-contra" onClick={() => act(doubling)}>
+      {doubling.type === 'contra' ? m.bidding.contra : m.bidding.recontra}
+    </button>
+  );
 }
 
 function BidPanelBody({ view, act }: Props) {
@@ -89,6 +113,7 @@ function BidPanelBody({ view, act }: Props) {
         <button className="btn-pass" onClick={() => act({ type: 'pass', seat: HUMAN })}>
           {m.bidding.pass}
         </button>
+        <DoublingButton view={view} act={act} />
         <button className="btn-bid" disabled={!strain || value === null} onClick={submit}>
           {m.bidding.play}
         </button>
@@ -97,32 +122,17 @@ function BidPanelBody({ view, act }: Props) {
   );
 }
 
-/**
- * Кнопки над рукой: контр и реконтр (вне очереди, пока идёт торг)
- * и выбор на первом ходу — объявлять комбинацию или нет.
- */
-export function GameActions({ view, act }: Props) {
+/** Кнопки над рукой: выбор на первом ходу — объявлять комбинацию или нет. */
+export function DeclareActions({ view, act }: Props) {
   const { m } = useI18n();
-  const doubling = view.legalActions.find((a) => a.type === 'contra' || a.type === 'recontra');
-  const declaring = view.legalActions.some((a) => a.type === 'declare');
-
-  if (declaring) {
-    return (
-      <div className="game-actions">
-        <button className="btn-declare" onClick={() => act({ type: 'declare', seat: HUMAN, declare: true })}>
-          {m.declare.yes}
-        </button>
-        <button className="btn-dark" onClick={() => act({ type: 'declare', seat: HUMAN, declare: false })}>
-          {m.declare.no}
-        </button>
-      </div>
-    );
-  }
-  if (!doubling) return null;
+  if (!view.legalActions.some((a) => a.type === 'declare')) return null;
   return (
     <div className="game-actions">
-      <button className="btn-contra" onClick={() => act(doubling)}>
-        {doubling.type === 'contra' ? m.bidding.contra : m.bidding.recontra}
+      <button className="btn-declare" onClick={() => act({ type: 'declare', seat: HUMAN, declare: true })}>
+        {m.declare.yes}
+      </button>
+      <button className="btn-dark" onClick={() => act({ type: 'declare', seat: HUMAN, declare: false })}>
+        {m.declare.no}
       </button>
     </div>
   );

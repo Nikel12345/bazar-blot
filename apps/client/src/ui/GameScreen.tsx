@@ -4,7 +4,7 @@ import type { CloneSettings } from '../game/cloneSettings';
 import { DELAY, type Game } from '../game/game';
 import { displayedTrick } from '../game/viewHelpers';
 import { useI18n } from '../i18n/I18nProvider';
-import { BidPanel, GameActions } from './ActionPanel';
+import { BidPanel, DeclareActions } from './ActionPanel';
 import { CloneSettingsPanel } from './CloneSettings';
 import { Hand } from './Hand';
 import { LastTrick, Scoreboard } from './Hud';
@@ -95,9 +95,8 @@ export function GameScreen({ game, names, offline, turnDeadline, clone, canResta
         <Scoreboard scores={game.scores} view={view} hold={hold} />
 
         <Hand key={game.dealNumber} view={view} hold={hold} act={act} />
-        <div className="bottom-bar" />
         {seat(0)}
-        <GameActions view={view} act={act} />
+        <DeclareActions view={view} act={act} />
         <BidPanel view={view} act={act} />
 
         {showResult && <RoundResult result={view.result!} view={view} onContinue={continueAfterResult} />}

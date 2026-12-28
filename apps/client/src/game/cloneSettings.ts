@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DEFAULT_RULES, rulesFrom, type CloneRules } from '@blot/bots';
+import { DEFAULT_RULES, FIRST_NEW_RULE, OVERRIDDEN_BY, rulesFrom, type CloneRules } from '@blot/bots';
 import type { Messages } from '../i18n/locales';
 
 /** Номер пункта клона. Тексты пунктов и названия групп — в словаре (clone.rules, clone.groups). */
@@ -13,24 +13,36 @@ export interface RuleGroup {
 
 /** Пункты по группам, как в правилах и на экране настройки. */
 export const RULE_GROUPS: RuleGroup[] = [
-  { id: 'bids', rules: [1, 2, 3, 4, 5, 6, 10, 11, 12, 13, 27] },
-  { id: 'support', rules: [7, 14, 15, 16, 29, 30, 40, 41, 42] },
-  { id: 'contra', rules: [17, 18] },
-  { id: 'ourContract', rules: [19, 20, 21, 22, 24, 25, 26, 31, 36, 37, 39] },
-  { id: 'theirContract', rules: [8, 9, 28, 32, 33, 35, 38] },
+  { id: 'bids', rules: [1, 2, 3, 4, 5, 6, 10, 11, 12, 13, 27, 43, 44, 45, 50, 51, 52, 53] },
+  { id: 'support', rules: [7, 14, 15, 16, 29, 30, 40, 41, 42, 46, 47, 48, 49] },
+  { id: 'contra', rules: [17, 18, 54] },
+  { id: 'ourContract', rules: [19, 20, 21, 22, 24, 25, 26, 31, 36, 37, 39, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64] },
+  { id: 'theirContract', rules: [8, 9, 28, 32, 33, 35, 38, 65, 66, 67] },
   { id: 'always', rules: [23, 34] },
 ];
 
-/** Пункт ничего не меняет, пока другой пункт стоит на «Да». */
-export const SHADOWED_BY: Partial<Record<RuleNumber, RuleNumber>> = { 16: 15, 18: 17 };
+/** Включённый пункт, из-за которого этот ничего не меняет; undefined — пункт действует. */
+export function shadowedBy(rules: CloneRules, n: number): number | undefined {
+  return OVERRIDDEN_BY[n]?.find((other) => rules.has(other));
+}
 
-const STORAGE_KEY = 'blot.clone.v1';
+const STORAGE_KEY = 'blot.clone.v2';
+/** Настройки до новой инструкции: в них только старые пункты. */
+const OLD_STORAGE_KEY = 'blot.clone.v1';
+
+function savedNumbers(key: string): number[] | null {
+  const raw = localStorage.getItem(key);
+  const saved: unknown = raw ? JSON.parse(raw) : null;
+  return Array.isArray(saved) ? saved.filter((n): n is number => typeof n === 'number') : null;
+}
 
 function loadRules(): CloneRules {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    const saved: unknown = raw ? JSON.parse(raw) : null;
-    if (Array.isArray(saved)) return rulesFrom(saved.filter((n): n is number => typeof n === 'number'));
+    const saved = savedNumbers(STORAGE_KEY);
+    if (saved) return rulesFrom(saved);
+    // Старый выбор игрока сохраняем, новые пункты включены.
+    const old = savedNumbers(OLD_STORAGE_KEY);
+    if (old) return rulesFrom([...old, ...[...DEFAULT_RULES].filter((n) => n >= FIRST_NEW_RULE)]);
   } catch {
     // повреждённые настройки — берём по умолчанию
   }

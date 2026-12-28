@@ -1,5 +1,5 @@
 import type { Card } from '@blot/engine';
-import { SUIT_SYMBOL, isRed } from '../game/labels';
+import { cardImage } from '../game/cardImages';
 import { format } from '../i18n/format';
 import { useI18n } from '../i18n/I18nProvider';
 
@@ -8,20 +8,13 @@ interface CardViewProps {
   className?: string;
 }
 
-/** Лицевая сторона карты: достоинство (латиницей на всех языках: J Q K A) и масть в углу, крупная масть внизу справа. */
+/** Лицевая сторона карты: классический рисунок, буквы латиницей на всех языках (J Q K A). */
 export function CardView({ card, className = '' }: CardViewProps) {
   const { m } = useI18n();
-  const color = isRed(card.suit) ? 'red' : 'black';
-  const rank = card.rank;
-  const suit = SUIT_SYMBOL[card.suit];
+  const label = format(m.card, { rank: card.rank, suit: m.suits[card.suit] });
   return (
-    <div className={`card ${color} ${className}`} aria-label={format(m.card, { rank, suit: m.suits[card.suit] })}>
-      <span className="corner">
-        <span className="rank">{rank}</span>
-        <span className="suit">{suit}</span>
-      </span>
-      <span className="pip">{suit}</span>
+    <div className={`card ${className}`} role="img" aria-label={label}>
+      <img src={cardImage(card)} alt="" draggable={false} />
     </div>
   );
 }
-

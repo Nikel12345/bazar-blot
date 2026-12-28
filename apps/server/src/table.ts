@@ -16,7 +16,7 @@ import {
   type Seat,
   type Team,
 } from '@blot/engine';
-import { DEFAULT_RULES, chooseAction, type CloneRules } from '@blot/bots';
+import { OPPONENT_RULES, chooseAction, type CloneRules } from '@blot/bots';
 import {
   STAKE,
   TURN_TIME,
@@ -374,13 +374,13 @@ export class Table {
 
   /**
    * Бот за человека играет по его настройке клона, бот в паре с человеком — по настройке
-   * партнёра (как клон в игре с ботами), остальные — по умолчанию.
+   * партнёра (как клон в игре с ботами), остальные — по старым пунктам, как соперники.
    */
   private rulesFor(seat: Seat): CloneRules {
     const own = this.seats[seat];
     if (own?.kind === 'human') return own.player.clone;
     const partner = this.seats[partnerOf(seat)];
-    return partner?.kind === 'human' ? partner.player.clone : DEFAULT_RULES;
+    return partner?.kind === 'human' ? partner.player.clone : OPPONENT_RULES;
   }
 
   private changed(): void {

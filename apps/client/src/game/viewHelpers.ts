@@ -35,13 +35,13 @@ export function lastCallOf(calls: readonly Call[], seat: Seat): Call | null {
   return null;
 }
 
-/** Порядок мастей в руке чередует цвета: ♠ ♥ ♣ ♦; внутри масти — от старшей к младшей. */
-const SUIT_ORDER: Suit[] = ['S', 'H', 'C', 'D'];
+/** Порядок мастей в руке чередует цвета: ♠ ♦ ♣ ♥; внутри масти — от младшей к старшей. */
+const SUIT_ORDER: Suit[] = ['S', 'D', 'C', 'H'];
 
 export function sortHand(hand: readonly Card[], strain: Strain | null): Card[] {
   const s = strain ?? 'NT';
   return [...hand].sort(
-    (a, b) => SUIT_ORDER.indexOf(a.suit) - SUIT_ORDER.indexOf(b.suit) || cardPower(b, s) - cardPower(a, s),
+    (a, b) => SUIT_ORDER.indexOf(a.suit) - SUIT_ORDER.indexOf(b.suit) || cardPower(a, s) - cardPower(b, s),
   );
 }
 

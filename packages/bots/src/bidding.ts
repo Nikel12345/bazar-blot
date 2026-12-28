@@ -19,7 +19,17 @@ import {
 } from '@blot/engine';
 import { countRank, holds, ofSuit } from './cards';
 import { expectedBonus, expectedCardPoints } from './evaluate';
-import type { CloneRules } from './rules';
+import {
+  fourOfAKind,
+  highNoTrumpOvercall,
+  highOvercall,
+  isLongSuit,
+  openingLevel,
+  possibleTrumpBonus,
+  secondRoundRaise,
+  trumpCeiling,
+} from './handCombos';
+import { isActive, type CloneRules } from './rules';
 
 interface BidCtx {
   view: PlayerView;
@@ -38,7 +48,7 @@ interface BidCtx {
 
 type Offer = { strain: Strain; value: BidValue };
 
-const on = (ctx: BidCtx, rule: number) => ctx.rules.has(rule);
+const on = (ctx: BidCtx, rule: number) => isActive(ctx.rules, rule);
 /** Запас в очках, с которым заказ по оценке руки считается выполнимым. */
 const SAFETY = 5;
 
@@ -52,7 +62,7 @@ export function chooseCall(view: PlayerView, rules: CloneRules): Call | null {
   if (recontra && shouldRecontra(ctx)) return recontra;
   if (view.turn !== view.seat) return null;
 
-  const offer = decideBid(ctx);
+  const offer = withinCeiling(ctx, decideBid(ctx));
   if (offer && bidValuesAbove(ctx.high?.value ?? null).includes(offer.value)) {
     return { type: 'bid', seat: ctx.me, value: offer.value, strain: offer.strain };
   }
@@ -99,6 +109,15 @@ function decideBid(ctx: BidCtx): Offer | null {
 function openOrOvercall(ctx: BidCtx): Offer | null {
   const { hand } = ctx;
   const top = ctx.high ? bidRank(ctx.high.value) : null;
+  // 46–48. Соперник перебил партнёра — всё равно ответить на заявку партнёра, считая от последней ставки.
+  const partners = lastBidOf(ctx, ctx.partner);
+  const support = partners && supportPartner(ctx, partners);
+  if (support) return support;
+  const kare = kareOffer(ctx);
+  if (kare) return kare;
+  // 45. Соперник заказал 8–11: на сколько перебивать, решает комбинация, а не оценка руки.
+  const byCombo = on(ctx, 45) && top !== null && top <= 11;
+  const highBid = byCombo && top >= 10;
   // Открыть торг на `open` или поднять ставку соперника на `raise`.
   const level = (open: number, raise: number) => (top === null ? open : top + raise);
   const offers: Offer[] = [];
@@ -111,8 +130,14 @@ function openOrOvercall(ctx: BidCtx): Offer | null {
     // 1. Без валета или девятки козырь не заказывать; 2. кроме терза с тузом.
     if (on(ctx, 1) && !jack && !nine && !(on(ctx, 2) && terzAce)) continue;
     let value: number | null = null;
-    if (on(ctx, 12) && jack && nine && count >= 4) value = level(10, 2);
+    const combo = openingLevel(hand, suit);
+    if (highBid) {
+      const raise = highOvercall(hand, suit);
+      if (raise > 0) value = top + raise;
+    } else if (on(ctx, 44) && jack && nine && combo !== null) value = level(combo, 2);
+    else if (on(ctx, 12) && jack && nine && count >= 4) value = level(10, 2);
     else if (on(ctx, 11) && jack && nine && count >= 3) value = level(9, 2);
+    else if (on(ctx, 43) && (jack || nine)) value = combo === null ? null : level(8, 1);
     else if (on(ctx, 10) && (jack || nine)) value = level(8, 1);
     else if (on(ctx, 13) && nine && holds(hand, suit, 'A') && count >= 3 && longSideAceTen(hand, suit)) {
       value = level(8, 1);
@@ -124,24 +149,29 @@ function openOrOvercall(ctx: BidCtx): Offer | null {
   const aces = countRank(hand, 'A');
   const tens = countRank(hand, '10');
   let nt: number | null = null;
-  if (on(ctx, 6) && aces >= 3) nt = level(9, 2); // 6. Три туза — А9 или +2.
+  if (highBid) {
+    const raise = highNoTrumpOvercall(hand);
+    if (raise > 0) nt = top + raise;
+  } else if (on(ctx, 6) && aces >= 3) nt = level(9, 2); // 6. Три туза — А9 или +2.
   else if (aces === 2 && tens === 0) {
     if (on(ctx, 5) && level(8, 1) <= 10) nt = level(8, 1); // 5. Голые два туза — А8 или +1, не выше 10.
   } else if (on(ctx, 4) && aces === 2) nt = level(8, 1); // 4. Два туза — А8 или +1.
   else if ((aces >= 2 || (aces === 1 && !on(ctx, 3))) && maxValue(ctx, 'NT') >= level(8, 1)) nt = level(8, 1);
+  // 53. Ход мой и на руках туз, десятка и ещё четыре карты масти — А8.
+  const sixCards = SUITS.some((s) => isLongSuit(hand, s) && ofSuit(hand, s).length >= 6);
+  if (nt === null && on(ctx, 53) && top === null && ctx.view.firstPlayer === ctx.me && sixCards) nt = 8;
   if (nt !== null) offers.push({ strain: 'NT', value: nt });
 
   // Соперник перебил партнёра: поддержать масть партнёра, если в ней у меня валет или девятка.
-  const partnerBid = lastBidOf(ctx, ctx.partner);
-  if (top !== null && partnerBid) {
-    const s = partnerBid.strain;
+  if (top !== null && partners && !on(ctx, 46)) {
+    const s = partners.strain;
     if (s === 'NT' ? aces > 0 : holds(hand, s, 'J') || holds(hand, s, '9')) offers.push({ strain: s, value: top + 1 });
   }
 
   // Перебивать соперника — только если рука хоть немного это оправдывает.
   return bestOffer(
     ctx,
-    offers.filter((o) => typeof o.value === 'number' && o.value <= MAX_BID && (top === null || o.value <= maxValue(ctx, o.strain) + 1)),
+    offers.filter((o) => typeof o.value === 'number' && o.value <= MAX_BID && (top === null || byCombo || o.value <= maxValue(ctx, o.strain) + 1)),
   );
 }
 
@@ -159,6 +189,8 @@ function respondToPartner(ctx: BidCtx, high: Bid): Offer | null {
       const best = bestOffer(ctx, suits.map((s) => ({ strain: s, value: 9 })));
       if (best) return best;
     }
+    const support = supportPartner(ctx, high);
+    if (support) return support;
     // 7. Поднять бескозырную ставку партнёра на число своих тузов; 41 — на один.
     if (aces > 0 && on(ctx, 7)) return { strain: 'NT', value: Math.min(value + aces, MAX_BID) };
     if (aces > 0 && on(ctx, 41) && ctx.view.firstPlayer === ctx.partner) return { strain: 'NT', value: value + 1 };
@@ -171,6 +203,10 @@ function respondToPartner(ctx: BidCtx, high: Bid): Offer | null {
   const count = ofSuit(hand, suit).length;
   // 40. Партнёр заказал козырь с валетом, у меня девятка и ещё два козыря, остальное я забираю — капут.
   if (on(ctx, 40) && nine && !jack && count >= 3 && sideAllWinners(hand, suit)) return { strain: suit, value: 'capot' };
+  const kare = kareOffer(ctx);
+  if (kare) return kare;
+  const support = supportPartner(ctx, high);
+  if (support) return support;
   // 15. Поднять на один за валета и за девятку и на число тузов, не считая козырного.
   if (on(ctx, 15) && (jack || nine)) {
     const raise = Number(jack) + Number(nine) + SUITS.filter((s) => s !== suit && holds(hand, s, 'A')).length;
@@ -183,14 +219,123 @@ function respondToPartner(ctx: BidCtx, high: Bid): Offer | null {
   return evaluationBid(ctx);
 }
 
+/**
+ * 46–48. Ответ на заявку партнёра. Ставку поднимаем от последней заявки, даже если её сделал соперник:
+ * партнёр 8, соперник 10, у меня девятка и два туза — 13.
+ */
+function supportPartner(ctx: BidCtx, partners: Bid): Offer | null {
+  const { hand, high } = ctx;
+  if (!high || high.value === 'capot') return null;
+  const { strain } = partners;
+  const before = ctx.history.find((h) => h.bid.seat === ctx.partner && bidRank(h.bid.value) === bidRank(partners.value))!.before;
+  // Партнёр открыл с 9 и выше или поднял ставку на две и больше.
+  const strong = bidRank(partners.value) - (before ? bidRank(before.value) : 7) >= 2;
+  let raise = 0;
+  if (strain === 'NT') {
+    // 48. На число тузов, а сильную заявку — на число своих верных взяток.
+    const aces = countRank(hand, 'A');
+    if (on(ctx, 48) && aces > 0) raise = strong ? noTrumpSureTricks(hand) : aces;
+  } else {
+    const sideAces = SUITS.filter((s) => s !== strain && holds(hand, s, 'A')).length;
+    const honour = holds(hand, strain, 'J') || holds(hand, strain, '9');
+    // 47. Сильную заявку — на число тузов. 46. Обычную — на одну за валета или девятку и на число тузов,
+    // а если валет или девятка голые — только на одну.
+    if (strong) raise = on(ctx, 47) ? sideAces : 0;
+    else if (on(ctx, 46) && honour) raise = ofSuit(hand, strain).length === 1 ? 1 : 1 + sideAces;
+  }
+  return raise > 0 ? { strain, value: Math.min(high.value + raise, MAX_BID) } : null;
+}
+
+/** 51. Заявка с каре на руках. */
+function kareOffer(ctx: BidCtx): Offer | null {
+  if (!on(ctx, 51)) return null;
+  const { hand, high } = ctx;
+  if (high && teamOf(high.seat) === teamOf(ctx.me)) return null;
+  const rank = fourOfAKind(hand);
+  const value = high ? bidRank(high.value) + 1 : 8;
+  const bySize = [...SUITS].sort((a, b) => ofSuit(hand, b).length - ofSuit(hand, a).length);
+  const affordable = (strain: Strain | undefined): Offer | null =>
+    strain && (!high || value <= maxValue(ctx, strain) + 1) ? { strain, value } : null;
+  switch (rank) {
+    case 'J': {
+      // Каждый круг — новая масть, пока партнёр не выберет подходящую.
+      const chosen = lastBidOf(ctx, ctx.partner)?.strain;
+      if (chosen && chosen !== 'NT') return affordable(chosen);
+      const named = new Set(ctx.history.filter((h) => h.bid.seat === ctx.me).map((h) => h.bid.strain));
+      return affordable(bySize.find((s) => !named.has(s)) ?? bySize[0]);
+    }
+    case '9':
+      return affordable(bySize.find((s) => ofSuit(hand, s).length >= 3));
+    case 'K':
+    case 'Q':
+      return affordable(
+        bySize.find((s) => ofSuit(hand, s).length >= 3 && (holds(hand, s, 'J') || holds(hand, s, '9'))),
+      );
+    case '10':
+      return countRank(hand, 'A') > 0 ? affordable('NT') : null;
+    default:
+      return null;
+  }
+}
+
+/** 50. Не торговаться выше предела, который дают комбинации, блот и тузы. */
+function withinCeiling(ctx: BidCtx, offer: Offer | null): Offer | null {
+  if (!offer || offer.value === 'capot' || !on(ctx, 50)) return offer;
+  const ceiling = bidCeiling(ctx, offer.strain);
+  if (ceiling === null || offer.value <= ceiling) return offer;
+  return ctx.high && bidRank(ctx.high.value) >= ceiling ? null : { strain: offer.strain, value: ceiling };
+}
+
+function bidCeiling(ctx: BidCtx, strain: Strain): number | null {
+  const mine = countRank(ctx.hand, 'A');
+  const partners = shownNoTrumpTricks(ctx, ctx.partner);
+  if (strain === 'NT') return mine + partners >= 4 ? 13 : null;
+  // Партнёр поднял мой козырь на две и больше — у него есть туз.
+  const raisedByAce = ctx.history.some(
+    ({ bid, before }) =>
+      bid.seat === ctx.partner &&
+      bid.strain === strain &&
+      before !== null &&
+      bidRank(bid.value) - bidRank(before.value) >= 2 &&
+      ctx.history.some((h) => h.bid.seat === ctx.me && h.bid.strain === strain),
+  );
+  return trumpCeiling(ctx.hand, strain, mine > 0 || partners > 0 || raisedByAce);
+}
+
 // ───────────────────────────── дальше ─────────────────────────────
 
 /** Второй и следующие круги: 27 — поднимать с учётом карт; 41, 42 — счёт взяток в бескозырной игре. */
 function laterRound(ctx: BidCtx): Offer | null {
   const high = ctx.high;
   if (!high) return openOrOvercall(ctx);
+  const kare = fourOfAKind(ctx.hand) === 'J' ? kareOffer(ctx) : null;
+  if (kare) return kare;
+  // Партнёр назвал масть, в которой я ещё не заявлялся, — сначала ответить на неё.
+  const partners = lastBidOf(ctx, ctx.partner);
+  if (partners && !ctx.history.some((h) => h.bid.seat === ctx.me && h.bid.strain === partners.strain)) {
+    const support = supportPartner(ctx, partners);
+    if (support) return support;
+  }
+  const bonus = secondRoundOffer(ctx, high);
+  if (bonus) return bonus;
   if (teamOf(high.seat) === teamOf(ctx.me)) return high.strain === 'NT' ? noTrumpTricks(ctx, high) : null;
   return on(ctx, 27) ? evaluationBid(ctx) : null;
+}
+
+/** 52. Второй круг: прибавка за терз с тузом, «50» и каре, а после двух пасов — козырь из пяти карт с терзом. */
+function secondRoundOffer(ctx: BidCtx, high: Bid): Offer | null {
+  if (!on(ctx, 52) || ctx.myTurns !== 1 || high.value === 'capot') return null;
+  const ours = lastBidOf(ctx, ctx.partner) ?? lastBidOf(ctx, ctx.me);
+  if (ours) {
+    const raise = secondRoundRaise(ctx.hand);
+    const value = Math.min(high.value + raise, maxValue(ctx, ours.strain));
+    return raise > 0 && value > high.value ? { strain: ours.strain, value } : null;
+  }
+  const suit = SUITS.find(
+    (s) => ofSuit(ctx.hand, s).length >= 5 && (['Q', 'K', 'A'] as const).every((r) => holds(ctx.hand, s, r)),
+  );
+  const value = high.value + 1;
+  return suit && value <= maxValue(ctx, suit) + 1 ? { strain: suit, value } : null;
 }
 
 /** Предложение «добавить заказ»: только если рука тянет на капут. */
@@ -225,6 +370,7 @@ function blockedSwitch(ctx: BidCtx, strain: Strain): boolean {
  */
 function noTrumpTricks(ctx: BidCtx, high: Bid): Offer | null {
   if (high.value === 'capot') return null;
+  if (on(ctx, 49) && countRank(ctx.hand, 'A') + shownNoTrumpTricks(ctx, ctx.partner) >= 4) return fourAcesOffer(ctx, high);
   const partnerLeads = ctx.view.firstPlayer === ctx.partner;
   const theyLead = teamOf(ctx.view.firstPlayer) !== teamOf(ctx.me);
   const fourAces = countRank(ctx.hand, 'A') + partnerShownAces(ctx) >= 4;
@@ -235,17 +381,43 @@ function noTrumpTricks(ctx: BidCtx, high: Bid): Offer | null {
   return tricks > high.value - 6 && high.seat === ctx.partner ? { strain: 'NT', value: high.value + 1 } : null;
 }
 
+/** 49. У нас с партнёром четыре туза: поднять на взятки, о которых я ещё не сказал; все восемь — капут. */
+function fourAcesOffer(ctx: BidCtx, high: Bid): Offer | null {
+  if (high.value === 'capot') return null;
+  const mine = noTrumpSureTricks(ctx.hand);
+  if (mine + shownNoTrumpTricks(ctx, ctx.partner) >= 8) return { strain: 'NT', value: 'capot' };
+  const untold = mine - shownNoTrumpTricks(ctx, ctx.me);
+  return untold > 0 ? { strain: 'NT', value: high.value + untold } : null;
+}
+
+/** Сколько взяток без козыря игрок показал заявками: А8 — два туза, каждая прибавка — ещё одна взятка. */
+function shownNoTrumpTricks(ctx: BidCtx, seat: Seat): number {
+  let shown = 0;
+  ctx.history.forEach(({ bid, before }, i) => {
+    if (bid.seat !== seat || bid.strain !== 'NT') return;
+    const raise = before === null ? 0 : bidRank(bid.value) - bidRank(before.value);
+    const teamBid = ctx.history.slice(0, i).some((h) => h.bid.strain === 'NT' && teamOf(h.bid.seat) === teamOf(seat));
+    if (before === null) shown = bidRank(bid.value) - 6;
+    else if (!teamBid) shown = 1 + raise;
+    else shown += raise;
+  });
+  return shown;
+}
+
 // ───────────────────────────── контр и реконтр ─────────────────────────────
 
 function shouldContra(ctx: BidCtx): boolean {
   const high = ctx.high;
   if (!high || on(ctx, 17)) return false;
+  // 54. Контр — только после паса партнёра и не на 8, 9, 10.
+  if (on(ctx, 54) && (!partnerPassed(ctx) || (high.value !== 'capot' && high.value <= 10))) return false;
   // 18. Не ставить контр, пока партнёр торгуется.
   if (on(ctx, 18) && partnerStillBidding(ctx)) return false;
   if (high.value === 'capot') return capotStopper(ctx.hand, high.strain);
   // Сколько наберут заказавшие, если у меня такие карты: они сильнее среднего, раз заказали.
   const ours = expectedCardPoints(ctx.hand, high.strain, ctx.leadFirst) - 10;
-  const theirs = 162 - ours + 15;
+  const bonus = on(ctx, 54) && high.strain !== 'NT' ? possibleTrumpBonus(ctx.hand, high.strain) : 0;
+  const theirs = 162 - ours + 15 + bonus;
   return theirs < high.value * 10 - 10;
 }
 
@@ -259,6 +431,11 @@ function shouldRecontra(ctx: BidCtx): boolean {
 function partnerStillBidding(ctx: BidCtx): boolean {
   const calls = ctx.view.bidding.calls.filter((c) => c.seat === ctx.partner && (c.type === 'bid' || c.type === 'pass'));
   return calls.length > 0 && calls[calls.length - 1].type === 'bid';
+}
+
+function partnerPassed(ctx: BidCtx): boolean {
+  const calls = ctx.view.bidding.calls.filter((c) => c.seat === ctx.partner && (c.type === 'bid' || c.type === 'pass'));
+  return calls.at(-1)?.type === 'pass';
 }
 
 /** Против капута хватит одной верной взятки. */

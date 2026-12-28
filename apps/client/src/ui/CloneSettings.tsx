@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { DEFAULT_RULES, RULE_COUNT } from '@blot/bots';
-import { RULE_GROUPS, SHADOWED_BY, sameRules, type CloneSettings, type RuleNumber } from '../game/cloneSettings';
+import { RULE_GROUPS, sameRules, shadowedBy, type CloneSettings, type RuleNumber } from '../game/cloneSettings';
 import { format } from '../i18n/format';
 import { useI18n } from '../i18n/I18nProvider';
 
@@ -9,7 +9,7 @@ interface CloneSettingsPanelProps {
   onClose: () => void;
 }
 
-/** Настройка клона: 42 пункта «Да / Нет» по группам, как в правилах. */
+/** Настройка клона: пункты «Да / Нет» по группам, как в правилах. */
 export function CloneSettingsPanel({ clone, onClose }: CloneSettingsPanelProps) {
   const { m } = useI18n();
   const [open, setOpen] = useState<number | null>(null);
@@ -47,8 +47,7 @@ export function CloneSettingsPanel({ clone, onClose }: CloneSettingsPanelProps) 
                   expanded={open === n}
                   onExpand={() => setOpen(open === n ? null : n)}
                   onChange={(value) => clone.setRule(n, value)}
-                  shadowedBy={SHADOWED_BY[n]}
-                  shadowed={SHADOWED_BY[n] !== undefined && clone.rules.has(SHADOWED_BY[n])}
+                  shadowedBy={shadowedBy(clone.rules, n)}
                 />
               ))}
             </section>
@@ -69,23 +68,22 @@ export function CloneSettingsPanel({ clone, onClose }: CloneSettingsPanelProps) 
 interface RuleRowProps {
   n: RuleNumber;
   on: boolean;
-  /** Пункт, на «Да» которого этот пункт не действует. */
-  shadowedBy: RuleNumber | undefined;
-  shadowed: boolean;
+  /** Включённый пункт, из-за которого этот не действует. */
+  shadowedBy: number | undefined;
   expanded: boolean;
   onExpand: () => void;
   onChange: (on: boolean) => void;
 }
 
-function RuleRow({ n, on, shadowedBy, shadowed, expanded, onExpand, onChange }: RuleRowProps) {
+function RuleRow({ n, on, shadowedBy, expanded, onExpand, onChange }: RuleRowProps) {
   const { m } = useI18n();
   const rule = m.clone.rules[n];
   return (
-    <div className={`rule ${shadowed ? 'shadowed' : ''}`}>
+    <div className={`rule ${shadowedBy !== undefined ? 'shadowed' : ''}`}>
       <span className="rule-num">{n}</span>
       <button className="rule-text" aria-expanded={expanded} onClick={onExpand}>
         {rule.text}
-        {shadowed && <span className="rule-note">{format(m.clone.shadowed, { n: shadowedBy! })}</span>}
+        {shadowedBy !== undefined && <span className="rule-note">{format(m.clone.shadowed, { n: shadowedBy })}</span>}
         {expanded && <span className="rule-original">{format(m.clone.original, { text: rule.original })}</span>}
       </button>
       <div className="yes-no" role="group" aria-label={format(m.clone.ruleAria, { n })}>

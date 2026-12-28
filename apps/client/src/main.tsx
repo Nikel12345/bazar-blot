@@ -2,6 +2,7 @@ import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { SEATS } from '@blot/engine';
 import type { TableMode } from '@blot/protocol';
+import { preloadCards } from './game/cardImages';
 import { useCloneSettings } from './game/cloneSettings';
 import { forgetProfile, hasProfile, useConnection } from './game/useConnection';
 import { AUTO_PLAY, useLocalGame } from './game/useLocalGame';
@@ -77,6 +78,8 @@ function App() {
   }
   return <OnlineScreen key={screen} mode={screen} onExit={toMenu} onSignedOut={onSignedOut} />;
 }
+
+preloadCards();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
