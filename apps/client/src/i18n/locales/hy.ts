@@ -86,7 +86,6 @@ export const hy: Messages = {
     free: 'Ազատ է',
     bot: 'բոտ',
     offline: 'կապ չկա',
-    start: 'Սկսել բոտերով',
     leave: 'Դուրս գալ',
     leaveTitle: 'Դուրս գա՞լ խաղից',
     leaveNote: 'Ձեր փոխարեն խաղը կավարտի բոտը։',
@@ -121,9 +120,13 @@ export const hy: Messages = {
   login: {
     prompt: 'Մուտք գործեք խաղալու համար',
     with: 'Մուտք {provider}-ով',
-    soon: 'Google-ով և Telegram-ով մուտքը շուտով կհայտնվի',
+    soon: 'Telegram-ով մուտքը շուտով կհայտնվի',
+    secureOnly: 'Google-ով մուտքը աշխատում է միայն պաշտպանված կայքում (https)',
+    googleFailed: 'Չհաջողվեց բեռնել Google-ով մուտքը',
+    googleError: 'Չհաջողվեց մուտք գործել Google-ով',
+    googleNoAccount: 'Հեռախոսում Google հաշիվ չկա․ ավելացրեք այն կարգավորումներում',
     pickTitle: 'Ընտրեք հաշիվը',
-    pickNote: 'Փորձնական մուտք՝ {provider}-ի փոխարինող։ Իրական մուտքը կաշխատի, երբ սերվերը դոմեն ունենա։',
+    pickNote: 'Փորձնական մուտք՝ {provider}-ի փոխարինող, միայն ստուգման համար։',
     cancel: 'Չեղարկել',
   },
 

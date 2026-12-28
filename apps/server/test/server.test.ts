@@ -1,15 +1,17 @@
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWTPayload, type JWTVerifyGetKey } from 'jose';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { cardId, type Action } from '@blot/engine';
 import { chooseAction } from '@blot/bots';
 import {
   CLOSE_LOGGED_OUT,
   CLOSE_REPLACED,
+  GOOGLE_CLIENT_ID,
   type AccountInfo,
   type ClientMessage,
   type ErrorCode,
@@ -18,6 +20,7 @@ import {
   type ServerMessage,
   type TableState,
 } from '@blot/protocol';
+import { GOOGLE_TOKEN_INFO, GOOGLE_USER_INFO } from '../src/login';
 import { startServer, type BlotServer } from '../src/server';
 import { TIMING, type Timing } from '../src/table';
 
@@ -308,6 +311,23 @@ describe('сервер', () => {
     expect((await back.table()).game!.view.turn).toBe(2);
   });
 
+  it('новую настройку клона игрок присылает посреди игры — сервер берёт её сразу', async () => {
+    const stateFile = join(mkdtempSync(join(tmpdir(), 'blot-')), 'state.json');
+    const server = await startServer({ port: 0, host: '127.0.0.1', stateFile, timing: FAST, testLogin: true });
+    servers.push(server);
+    const a = await Client.signIn(server.port, '1', 'google', [1, 2, 3]);
+    a.send({ t: 'create', mode: 'duel' });
+    await a.table();
+    a.send({ t: 'clone', clone: [5, 7, 99] });
+    a.send({ t: 'clone', clone: 'все' as never });
+    expect(await a.error()).toBe('bad-message');
+
+    // Настройка игрока за столом попадает в снимок — по нему видно, что сервер её принял.
+    await server.close();
+    const snapshot = JSON.parse(readFileSync(stateFile, 'utf8')) as { players: { clone: number[] }[] };
+    expect(snapshot.players.map((p) => p.clone)).toEqual([[5, 7]]);
+  });
+
   it('перезапуск со снимком: партия продолжается, все на своих местах', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'blot-'));
     const stateFile = join(dir, 'state.json');
@@ -514,6 +534,129 @@ describe('профили', () => {
     const a = await Client.open(port);
     a.send({ t: 'login', provider: 'google', credential: 'test:1' });
     expect(await a.error()).toBe('login-failed');
+  });
+});
+
+describe('вход через Google', () => {
+  type KeyPair = Awaited<ReturnType<typeof generateKeyPair>>;
+  /** Ключ «Google», которому доверяет сервер, и посторонний. */
+  let google: KeyPair;
+  let stranger: KeyPair;
+  let googleKeys: JWTVerifyGetKey;
+
+  beforeAll(async () => {
+    [google, stranger] = await Promise.all([generateKeyPair('RS256'), generateKeyPair('RS256')]);
+    googleKeys = createLocalJWKSet({ keys: [{ ...(await exportJWK(google.publicKey)), kid: 'google' }] });
+  });
+
+  /** Токен, как его выдаёт Google; claims — что в нём заменить. */
+  function googleToken(claims: JWTPayload = {}, key = google.privateKey): Promise<string> {
+    const now = Math.floor(Date.now() / 1000);
+    return new SignJWT({
+      iss: 'https://accounts.google.com',
+      aud: GOOGLE_CLIENT_ID,
+      sub: '110248495921238986420',
+      name: 'Анна Петросян',
+      given_name: 'Анна',
+      email: 'anna@example.com',
+      iat: now,
+      exp: now + 3600,
+      ...claims,
+    })
+      .setProtectedHeader({ alg: 'RS256', kid: 'google' })
+      .sign(key);
+  }
+
+  /** Токены доступа, которые знает подставной Google: кому и какой игре выдан каждый. */
+  const ACCESS: Record<string, { aud: string; sub: string; name: string }> = {
+    'ya29.anna-1': { aud: GOOGLE_CLIENT_ID, sub: '110248495921238986420', name: 'Анна Петросян' },
+    'ya29.anna-2': { aud: GOOGLE_CLIENT_ID, sub: '110248495921238986420', name: 'Анна Петросян' },
+    'ya29.other-site': { aud: 'другой-сайт.apps.googleusercontent.com', sub: '99', name: 'Чужой' },
+  };
+
+  /** Подставной Google: отвечает на вопросы сервера о токенах доступа из ACCESS. */
+  const fakeGoogle: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.origin + url.pathname === GOOGLE_TOKEN_INFO) {
+      const token = ACCESS[url.searchParams.get('access_token') ?? ''];
+      if (!token) return Response.json({ error: 'invalid_token' }, { status: 400 });
+      return Response.json({ aud: token.aud, azp: token.aud, sub: token.sub, scope: 'openid profile', expires_in: '3599' });
+    }
+    if (url.href === GOOGLE_USER_INFO) {
+      const token = ACCESS[new Headers(init?.headers).get('authorization')?.replace(/^Bearer /, '') ?? ''];
+      if (!token) return new Response(null, { status: 401 });
+      return Response.json({ sub: token.sub, name: token.name, given_name: token.name.split(' ')[0] });
+    }
+    throw new Error(`Google не знает адрес ${url.href}`);
+  };
+
+  /** Боевой сервер: тестового входа нет. */
+  async function serveGoogle(googleFetch: typeof fetch = fakeGoogle): Promise<number> {
+    const server = await startServer({ port: 0, host: '127.0.0.1', timing: FAST, googleKeys, googleFetch });
+    servers.push(server);
+    return server.port;
+  }
+
+  async function login(port: number, credential: string, provider: LoginProvider = 'google'): Promise<ServerMessage> {
+    const client = await Client.open(port);
+    client.send({ t: 'login', provider, credential });
+    return client.next((m) => m.t === 'welcome' || m.t === 'error');
+  }
+
+  it('вход с сайта: токен доступа Google заводит профиль, новый токен того же человека ведёт в тот же профиль', async () => {
+    const port = await serveGoogle();
+    const first = await login(port, 'ya29.anna-1');
+    expect(first).toMatchObject({ t: 'welcome', account: { name: 'Анна Петросян', logins: ['google'], balance: 1000 } });
+    const again = await login(port, 'ya29.anna-2');
+    expect(again).toMatchObject({ t: 'welcome', account: { name: 'Анна Петросян' } });
+    // ID-токен с Android и токен доступа с сайта — один и тот же человек в Google, значит, тот же профиль.
+    expect(await login(port, await googleToken({ name: 'Аня' }))).toMatchObject({ t: 'welcome', account: { name: 'Анна Петросян' } });
+  });
+
+  it('токен доступа другого сайта, неизвестный Google или при недоступном Google — вход не принимается', async () => {
+    const port = await serveGoogle();
+    for (const token of ['ya29.other-site', 'ya29.unknown']) {
+      expect(await login(port, token)).toEqual({ t: 'error', code: 'login-failed' });
+    }
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const offline = await serveGoogle(() => Promise.reject(new TypeError('fetch failed')));
+    expect(await login(offline, 'ya29.anna-1')).toEqual({ t: 'error', code: 'login-failed' });
+    expect(quiet).toHaveBeenCalled();
+    quiet.mockRestore();
+  });
+
+  it('ID-токен Google (вход на Android) заводит профиль с именем из Google; новый токен того же человека ведёт в тот же профиль', async () => {
+    const port = await serveGoogle();
+    const first = await login(port, await googleToken());
+    expect(first).toMatchObject({ t: 'welcome', account: { name: 'Анна Петросян', logins: ['google'], balance: 1000 } });
+
+    const phone = await Client.open(port, (first as Extract<ServerMessage, { t: 'welcome' }>).token);
+    phone.send({ t: 'rename', name: 'Аня' });
+    await phone.nextAccount();
+    expect(await login(port, await googleToken())).toMatchObject({ t: 'welcome', account: { name: 'Аня' } });
+  });
+
+  it('длинное имя из Google заменяется коротким', async () => {
+    const port = await serveGoogle();
+    const token = await googleToken({ name: 'Анна-Мария Тер-Петросян', given_name: 'Анна-Мария' });
+    expect(await login(port, token)).toMatchObject({ t: 'welcome', account: { name: 'Анна-Мария' } });
+  });
+
+  it('ID-токен: чужая подпись, другой сайт, другой выдавший, истёкший срок — вход не принимается', async () => {
+    const port = await serveGoogle();
+    const past = Math.floor(Date.now() / 1000) - 7200;
+    const bad = await Promise.all([
+      googleToken({}, stranger.privateKey),
+      googleToken({ aud: 'другой-сайт.apps.googleusercontent.com' }),
+      googleToken({ iss: 'https://evil.example.com' }),
+      googleToken({ iat: past, exp: past + 3600 }),
+      googleToken({ sub: undefined }),
+    ]);
+    for (const token of [...bad, 'не-токен']) {
+      expect(await login(port, token)).toEqual({ t: 'error', code: 'login-failed' });
+    }
+    // Токен Google не годится как вход через Telegram.
+    expect(await login(port, await googleToken(), 'telegram')).toEqual({ t: 'error', code: 'login-failed' });
   });
 });
 

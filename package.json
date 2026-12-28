@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "npm run dev -w @blot/client",
     "build": "npm run build -w @blot/client",
+    "apk": "npm run apk -w @blot/client",
     "preview": "npm run preview -w @blot/client",
     "server": "npm run dev -w @blot/server",
     "build:server": "npm run build -w @blot/server",

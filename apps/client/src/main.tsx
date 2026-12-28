@@ -1,9 +1,9 @@
-import { StrictMode, useCallback, useState } from 'react';
+import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { SEATS } from '@blot/engine';
 import type { TableMode } from '@blot/protocol';
 import { useCloneSettings } from './game/cloneSettings';
-import { forgetProfile, hasProfile } from './game/useConnection';
+import { forgetProfile, hasProfile, useConnection } from './game/useConnection';
 import { AUTO_PLAY, useLocalGame } from './game/useLocalGame';
 import { I18nProvider, useI18n } from './i18n/I18nProvider';
 import { GameScreen } from './ui/GameScreen';
@@ -24,6 +24,36 @@ function BotGame({ onMainMenu }: { onMainMenu: () => void }) {
 
 type Screen = 'menu' | 'bots' | 'profile' | TableMode;
 
+interface HomeProps {
+  profile: boolean;
+  onScreen: (screen: Screen) => void;
+  onSignedOut: () => void;
+}
+
+/**
+ * Главное меню и профиль на одном соединении с сервером: пока игрок в меню, профиль уже на связи,
+ * поэтому открывается сразу, без подключения.
+ */
+function Home({ profile, onScreen, onSignedOut }: HomeProps) {
+  const clone = useCloneSettings();
+  const connection = useConnection(clone.rules, { profileOnly: true });
+
+  useEffect(() => {
+    if (connection.signedOut) onSignedOut();
+  }, [connection.signedOut, onSignedOut]);
+
+  if (profile) return <ProfileScreen connection={connection} onBack={() => onScreen('menu')} />;
+  return (
+    <MainMenu
+      connection={connection}
+      clone={clone}
+      onPlayBots={() => onScreen('bots')}
+      onPlayOnline={onScreen}
+      onProfile={() => onScreen('profile')}
+    />
+  );
+}
+
 /**
  * Без профиля в игре ничего нельзя: сначала экран входа. Вход запоминается на устройстве,
  * так что дальше игра с ботами открывается и без интернета.
@@ -42,16 +72,8 @@ function App() {
 
   if (!signedIn && !(AUTO_PLAY && screen === 'bots')) return <LoginScreen onSignedIn={onSignedIn} />;
   if (screen === 'bots') return <BotGame onMainMenu={toMenu} />;
-  if (screen === 'profile') return <ProfileScreen onBack={toMenu} onSignedOut={onSignedOut} />;
-  if (screen === 'menu') {
-    return (
-      <MainMenu
-        onPlayBots={() => setScreen('bots')}
-        onPlayOnline={setScreen}
-        onProfile={() => setScreen('profile')}
-        onSignedOut={onSignedOut}
-      />
-    );
+  if (screen === 'menu' || screen === 'profile') {
+    return <Home profile={screen === 'profile'} onScreen={setScreen} onSignedOut={onSignedOut} />;
   }
   return <OnlineScreen key={screen} mode={screen} onExit={toMenu} onSignedOut={onSignedOut} />;
 }

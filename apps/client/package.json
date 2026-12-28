@@ -7,16 +7,20 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "apk": "vite build --mode android --outDir dist-android && cap sync android"
   },
   "dependencies": {
     "@blot/bots": "*",
     "@blot/engine": "*",
     "@blot/protocol": "*",
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/core": "^8.7.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",

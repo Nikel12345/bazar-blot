@@ -83,7 +83,6 @@ export const en: Messages = {
     free: 'Free',
     bot: 'bot',
     offline: 'offline',
-    start: 'Start with bots',
     leave: 'Leave',
     leaveTitle: 'Leave the game?',
     leaveNote: 'A bot will finish it for you.',
@@ -118,9 +117,13 @@ export const en: Messages = {
   login: {
     prompt: 'Sign in to play',
     with: 'Sign in with {provider}',
-    soon: 'Sign-in with Google and Telegram is coming soon',
+    soon: 'Sign-in with Telegram is coming soon',
+    secureOnly: 'Google sign-in only works on the secure site (https)',
+    googleFailed: 'Could not load Google sign-in',
+    googleError: 'Google sign-in failed',
+    googleNoAccount: 'No Google account on this phone — add one in Settings',
     pickTitle: 'Choose an account',
-    pickNote: 'Test sign-in: a stand-in for {provider}. Real sign-in will work once the server has a domain.',
+    pickNote: 'Test sign-in: a stand-in for {provider}, for testing only.',
     cancel: 'Cancel',
   },
 

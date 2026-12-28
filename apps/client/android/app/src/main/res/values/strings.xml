@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Блот</string>
+    <string name="title_activity_main">Блот</string>
+    <string name="package_name">ru.statusmonitor.blot</string>
+    <string name="custom_url_scheme">ru.statusmonitor.blot</string>
+</resources>

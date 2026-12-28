@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import type { JWTVerifyGetKey } from 'jose';
 import { WebSocket, WebSocketServer } from 'ws';
 import { DEFAULT_RULES, rulesFrom, type CloneRules } from '@blot/bots';
 import {
@@ -17,7 +18,7 @@ import { Accounts, type Player } from './accounts';
 import { Bank } from './bank';
 import { openDatabase } from './db';
 import { PlayerError } from './errors';
-import { verifyLogin } from './login';
+import { GOOGLE_KEYS, verifyLogin } from './login';
 import { loadSnapshot, saveSnapshot } from './snapshot';
 import { TIMING, Table, type TableEvents, type Timing } from './table';
 
@@ -37,6 +38,10 @@ export interface ServerOptions {
   stateFile?: string;
   /** Принимать тестовый вход вместо настоящих сервисов — только для разработки. */
   testLogin?: boolean;
+  /** Ключи подписи Google для проверки входа; в тестах — свои. */
+  googleKeys?: JWTVerifyGetKey;
+  /** Запросы к Google при проверке входа; в тестах — подставной Google. */
+  googleFetch?: typeof fetch;
   /** Часы для ежедневного бонуса; в тестах — свои. */
   now?: () => number;
 }
@@ -74,6 +79,8 @@ export async function startServer({
   database = ':memory:',
   stateFile,
   testLogin = false,
+  googleKeys = GOOGLE_KEYS,
+  googleFetch = fetch,
   now = Date.now,
 }: ServerOptions): Promise<BlotServer> {
   const db = openDatabase(database);
@@ -195,7 +202,7 @@ export async function startServer({
 
   /** Вход через сервис: до входа — в профиль (новый, если вход новый), после — привязка ещё одного сервиса. */
   async function login(socket: WebSocket, session: Session, message: Extract<ClientMessage, { t: 'login' }>) {
-    const verified = await verifyLogin(message.provider, message.credential, testLogin);
+    const verified = await verifyLogin(message.provider, message.credential, { testLogin, googleKeys, googleFetch });
     // Пока сервис подтверждал вход, игрок мог отключиться.
     if (socket.readyState !== WebSocket.OPEN) return;
     const { player } = session;
@@ -244,6 +251,10 @@ export async function startServer({
       case 'logout':
         accounts.logout(session.token);
         socket.close(CLOSE_LOGGED_OUT, 'logged out');
+        return;
+      case 'clone':
+        // Боты спрашивают настройку на каждом ходу, так что новая действует сразу.
+        player.clone = rulesFrom(message.clone);
         return;
       case 'rename': {
         accounts.rename(player, message.name);

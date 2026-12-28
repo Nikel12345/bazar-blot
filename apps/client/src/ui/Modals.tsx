@@ -104,9 +104,9 @@ export function MatchOverModal({ winner, scores, chips, onNewGame }: MatchOverMo
 interface MenuProps {
   target: number;
   dealNumber: number;
-  /** Пункты «Новая игра» и «Настройка клона» есть только в игре с ботами. */
+  /** «Новая игра» — только в игре с ботами. */
   onNewGame?: () => void;
-  onCloneSettings?: () => void;
+  onCloneSettings: () => void;
   onMainMenu: () => void;
   onClose: () => void;
 }
@@ -119,7 +119,7 @@ export function Menu({ target, dealNumber, onNewGame, onCloneSettings, onMainMen
       <div className="menu" onClick={(e) => e.stopPropagation()}>
         <div className="menu-caption">{format(m.menu.match, { target, n: dealNumber })}</div>
         {onNewGame && <button onClick={onNewGame}>{m.menu.newGame}</button>}
-        {onCloneSettings && <button onClick={onCloneSettings}>{m.clone.title}</button>}
+        <button onClick={onCloneSettings}>{m.clone.title}</button>
         <button onClick={onMainMenu}>{m.menu.mainMenu}</button>
         {LOCALE_CODES.length > 1 && (
           <div className="menu-langs" role="group" aria-label={m.menu.language}>

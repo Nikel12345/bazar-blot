@@ -1,17 +1,20 @@
-import { useEffect } from 'react';
+import { useCallback, useState } from 'react';
 import type { TableMode } from '@blot/protocol';
-import { useCloneSettings } from '../game/cloneSettings';
+import type { CloneSettings } from '../game/cloneSettings';
 import { HUMAN } from '../game/game';
-import { savedBalance, savedName, useConnection, useFlash } from '../game/useConnection';
+import { savedAccount, useFlash, type Connection } from '../game/useConnection';
 import { format } from '../i18n/format';
 import { useI18n } from '../i18n/I18nProvider';
+import { CloneSettingsPanel } from './CloneSettings';
 import { Avatar } from './Table';
 
 interface MainMenuProps {
+  /** Соединение только для профиля — общее с экраном профиля. */
+  connection: Connection;
+  clone: CloneSettings;
   onPlayBots: () => void;
   onPlayOnline: (mode: TableMode) => void;
   onProfile: () => void;
-  onSignedOut: () => void;
 }
 
 /** Надпись BLOT с мастями — на главном меню и экране входа. */
@@ -30,20 +33,17 @@ export function Logo() {
 }
 
 /**
- * Главное меню: та же рамка и фон, что у стола. Справа вверху — профиль с фишками: меню само
+ * Главное меню: та же рамка и фон, что у стола. Справа вверху — профиль с фишками: меню
  * спрашивает их у сервера (там же начисляется ежедневный бонус), а без связи показывает запомненные.
  */
-export function MainMenu({ onPlayBots, onPlayOnline, onProfile, onSignedOut }: MainMenuProps) {
+export function MainMenu({ connection, clone, onPlayBots, onPlayOnline, onProfile }: MainMenuProps) {
   const { m } = useI18n();
-  const { rules } = useCloneSettings();
-  const connection = useConnection(rules, { profileOnly: true });
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const bonus = useFlash(connection.bonus);
-  const name = connection.account?.name ?? savedName();
-  const balance = connection.account?.balance ?? savedBalance();
-
-  useEffect(() => {
-    if (connection.signedOut) onSignedOut();
-  }, [connection.signedOut, onSignedOut]);
+  const account = connection.account ?? savedAccount();
+  const name = account?.name ?? null;
+  const balance = account?.balance ?? null;
 
   return (
     <div className="app">
@@ -68,8 +68,12 @@ export function MainMenu({ onPlayBots, onPlayOnline, onProfile, onSignedOut }: M
           <button className="btn-dark" onClick={() => onPlayOnline('duel')}>
             {m.home.onlineBotPartner}
           </button>
+          <button className="btn-dark" onClick={() => setSettingsOpen(true)}>
+            {m.clone.title}
+          </button>
         </div>
       </div>
+      {settingsOpen && <CloneSettingsPanel clone={clone} onClose={closeSettings} />}
       {bonus && <div className="notice">{format(m.money.bonus, { n: bonus.amount })}</div>}
     </div>
   );

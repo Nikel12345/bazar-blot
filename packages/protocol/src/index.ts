@@ -39,6 +39,12 @@ export type TableMode = 'team' | 'duel';
 export type LoginProvider = 'google' | 'telegram';
 export const LOGIN_PROVIDERS: readonly LoginProvider[] = ['google', 'telegram'];
 
+/**
+ * Номер игры в Google (Google Cloud Console → Google Auth Platform → Clients, тип Web application).
+ * Не секрет: кнопка входа на странице передаёт его Google, сервер сверяет с ним подтверждение входа.
+ */
+export const GOOGLE_CLIENT_ID = '85431949620-l1fu07sek3omm3j0qt25dkv69koj166a.apps.googleusercontent.com';
+
 /** Коды, с которыми сервер закрывает соединение. */
 export const CLOSE_REPLACED = 4000;
 export const CLOSE_LOGGED_OUT = 4001;
@@ -85,6 +91,8 @@ export type ClientMessage =
   | { t: 'sit'; seat: Seat }
   /** Начать, не дожидаясь, пока соберутся все (только создатель стола); пустые места займут боты. */
   | { t: 'start' }
+  /** Игрок поменял настройку клона: бот в паре с ним и бот вместо него дальше играют по новой. */
+  | { t: 'clone'; clone: number[] }
   | { t: 'move'; move: Move }
   | { t: 'leave' }
   /**
@@ -173,6 +181,11 @@ function parseName(value: unknown): string | null {
   return name !== '' && name.length <= NAME_MAX ? name : null;
 }
 
+/** Номера включённых пунктов настройки клона; null — не список чисел. */
+function parseClone(value: unknown): number[] | null {
+  return Array.isArray(value) && value.length <= 100 && value.every(Number.isInteger) ? [...(value as number[])] : null;
+}
+
 function isMode(value: unknown): value is TableMode {
   return value === 'team' || value === 'duel';
 }
@@ -221,18 +234,21 @@ export function parseClientMessage(text: string): ClientMessage | null {
   const message = data as Record<string, unknown>;
   switch (message.t) {
     case 'hello': {
-      const { token, clone, profileOnly } = message;
+      const { token, profileOnly } = message;
       if (token !== undefined && typeof token !== 'string') return null;
       if (profileOnly !== undefined && typeof profileOnly !== 'boolean') return null;
-      if (clone !== undefined && !(Array.isArray(clone) && clone.length <= 100 && clone.every(Number.isInteger))) {
-        return null;
-      }
+      const clone = message.clone === undefined ? undefined : parseClone(message.clone);
+      if (clone === null) return null;
       return {
         t: 'hello',
         ...(token !== undefined && { token }),
-        ...(clone !== undefined && { clone: [...(clone as number[])] }),
+        ...(clone !== undefined && { clone }),
         ...(profileOnly && { profileOnly }),
       };
+    }
+    case 'clone': {
+      const clone = parseClone(message.clone);
+      return clone && { t: 'clone', clone };
     }
     case 'find':
       return isMode(message.mode) ? { t: 'find', mode: message.mode } : null;

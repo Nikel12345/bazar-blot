@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Seat } from '@blot/engine';
 import { DAILY_BONUS, STAKE, type ClientMessage, type GameState, type TableMode, type TableState } from '@blot/protocol';
-import { useCloneSettings } from '../game/cloneSettings';
+import { useCloneSettings, type CloneSettings } from '../game/cloneSettings';
 import { shiftBySeat } from '../game/rotate';
 import { useFlash } from '../game/useConnection';
 import { useOnlineGame } from '../game/useOnlineGame';
@@ -24,8 +24,8 @@ interface OnlineScreenProps {
 /** Сетевая игра: лобби, пока собираются игроки, потом партия. */
 export function OnlineScreen({ mode, onExit, onSignedOut }: OnlineScreenProps) {
   const { m } = useI18n();
-  const { rules } = useCloneSettings();
-  const online = useOnlineTable(mode, rules);
+  const clone = useCloneSettings();
+  const online = useOnlineTable(mode, clone.rules);
   const { table } = online;
   const error = useFlash(online.error)?.code;
   const bonus = useFlash(online.bonus);
@@ -69,6 +69,7 @@ export function OnlineScreen({ mode, onExit, onSignedOut }: OnlineScreenProps) {
         table={table}
         game={table.game}
         receivedAt={online.receivedAt}
+        clone={clone}
         send={online.send}
         onMainMenu={() => (table.status === 'playing' ? setConfirmLeave(true) : leave())}
       >
@@ -93,11 +94,6 @@ export function OnlineScreen({ mode, onExit, onSignedOut }: OnlineScreenProps) {
       )}
       <p className="lobby-status">{status}</p>
       <div className="lobby-actions">
-        {table && table.host === table.seat && online.link === 'open' && (
-          <button className="btn-declare" onClick={() => online.send({ t: 'start' })}>
-            {m.online.start}
-          </button>
-        )}
         <button className="btn-dark" onClick={leave}>
           {m.online.leave}
         </button>
@@ -119,12 +115,14 @@ interface OnlineGameProps {
   table: TableState;
   game: GameState;
   receivedAt: number;
+  /** Настройка клона: по ней играет бот-партнёр и бот вместо вас, если связь пропадёт. */
+  clone: CloneSettings;
   send: (message: ClientMessage) => void;
   onMainMenu: () => void;
   children: ReactNode;
 }
 
-function OnlineGame({ table, game, receivedAt, send, onMainMenu, children }: OnlineGameProps) {
+function OnlineGame({ table, game, receivedAt, clone, send, onMainMenu, children }: OnlineGameProps) {
   const { m } = useI18n();
   const screenGame = useOnlineGame(game, table.seat, table.mode, send);
   const offline = shiftBySeat(
@@ -137,6 +135,7 @@ function OnlineGame({ table, game, receivedAt, send, onMainMenu, children }: Onl
       names={seatNames(table, m)}
       offline={offline}
       turnDeadline={game.turnTimeLeft === null ? null : receivedAt + game.turnTimeLeft}
+      clone={clone}
       onMainMenu={onMainMenu}
     >
       {children}

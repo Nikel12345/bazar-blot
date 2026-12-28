@@ -5,6 +5,7 @@ import { useConnection, useFlash } from '../game/useConnection';
 import { format } from '../i18n/format';
 import { useI18n } from '../i18n/I18nProvider';
 import { AccountPicker, PROVIDER_NAMES } from './AccountPicker';
+import { GoogleButton, googleAvailable } from './GoogleButton';
 import { Logo } from './MainMenu';
 
 /** Первый экран, пока на устройстве не выполнен вход: без профиля в игре ничего нельзя. */
@@ -20,11 +21,12 @@ export function LoginScreen({ onSignedIn }: { onSignedIn: () => void }) {
     if (connection.account) onSignedIn();
   }, [connection.account, onSignedIn]);
 
-  const ready = connection.link === 'open' && connection.testLogin;
+  const online = connection.link === 'open';
+  const ready = online && connection.testLogin;
   let status: string | null = null;
   if (connection.link === 'connecting') status = m.online.connecting;
   else if (connection.link === 'lost') status = m.online.lost;
-  else if (!connection.testLogin) status = m.login.soon;
+  else if (!connection.testLogin) status = googleAvailable ? m.login.soon : m.login.secureOnly;
 
   return (
     <div className="app">
@@ -32,16 +34,25 @@ export function LoginScreen({ onSignedIn }: { onSignedIn: () => void }) {
         <Logo />
         <div className="main-menu-actions">
           <p className="login-prompt">{m.login.prompt}</p>
-          {LOGIN_PROVIDERS.map((provider) => (
-            <button
-              key={provider}
-              className={provider === 'google' ? 'btn-declare' : 'btn-dark'}
-              disabled={!ready}
-              onClick={() => setPicking(provider)}
-            >
-              {format(m.login.with, { provider: PROVIDER_NAMES[provider] })}
-            </button>
-          ))}
+          {LOGIN_PROVIDERS.map((provider) =>
+            provider === 'google' && googleAvailable ? (
+              <GoogleButton
+                key={provider}
+                label={format(m.login.with, { provider: PROVIDER_NAMES[provider] })}
+                disabled={!online}
+                onCredential={(credential) => connection.send({ t: 'login', provider, credential })}
+              />
+            ) : (
+              <button
+                key={provider}
+                className={provider === 'google' ? 'btn-declare' : 'btn-dark'}
+                disabled={!ready}
+                onClick={() => setPicking(provider)}
+              >
+                {format(m.login.with, { provider: PROVIDER_NAMES[provider] })}
+              </button>
+            ),
+          )}
           {status && <p className="login-status">{status}</p>}
         </div>
       </div>

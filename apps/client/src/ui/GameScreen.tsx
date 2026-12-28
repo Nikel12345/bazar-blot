@@ -19,8 +19,8 @@ interface GameScreenProps {
   offline?: readonly boolean[];
   /** Сетевая игра: когда по часам устройства у того, чей ход, выйдет время. */
   turnDeadline?: number | null;
-  /** Настройка клона в меню — только в игре с ботами. */
-  clone?: CloneSettings;
+  /** Настройка клона — в меню игры, во всех режимах. */
+  clone: CloneSettings;
   /** «Новая игра» в меню — только в игре с ботами. */
   canRestart?: boolean;
   onMainMenu: () => void;
@@ -115,17 +115,14 @@ export function GameScreen({ game, names, offline, turnDeadline, clone, canResta
             setMenuOpen(false);
             onMainMenu();
           }}
-          onCloneSettings={
-            clone &&
-            (() => {
-              setMenuOpen(false);
-              setSettingsOpen(true);
-            })
-          }
+          onCloneSettings={() => {
+            setMenuOpen(false);
+            setSettingsOpen(true);
+          }}
           onClose={() => setMenuOpen(false)}
         />
       )}
-      {clone && settingsOpen && <CloneSettingsPanel clone={clone} onClose={closeSettings} />}
+      {settingsOpen && <CloneSettingsPanel clone={clone} onClose={closeSettings} />}
       {children}
     </div>
   );

@@ -1,34 +1,34 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { LOGIN_PROVIDERS, NAME_MAX, type LoginProvider } from '@blot/protocol';
-import { useCloneSettings } from '../game/cloneSettings';
-import { useConnection, useFlash } from '../game/useConnection';
+import { savedAccount, useFlash, type Connection } from '../game/useConnection';
 import { format } from '../i18n/format';
 import { useI18n } from '../i18n/I18nProvider';
 import { AccountPicker, PROVIDER_NAMES } from './AccountPicker';
+import { GoogleButton, googleAvailable } from './GoogleButton';
 
 interface ProfileScreenProps {
+  /** Соединение только для профиля — общее с главным меню, так что обычно уже на связи. */
+  connection: Connection;
   onBack: () => void;
-  onSignedOut: () => void;
 }
 
-/** Профиль: имя, привязанные сервисы, выход. */
-export function ProfileScreen({ onBack, onSignedOut }: ProfileScreenProps) {
+/**
+ * Профиль: имя, привязанные сервисы, выход. Открывается сразу: пока нет ответа сервера,
+ * виден профиль, запомненный на устройстве, а кнопки, которым нужен сервер, ждут связи.
+ */
+export function ProfileScreen({ connection, onBack }: ProfileScreenProps) {
   const { m } = useI18n();
-  const { rules } = useCloneSettings();
-  const connection = useConnection(rules, { profileOnly: true });
-  const { account, send } = connection;
+  const { send } = connection;
+  const account = connection.account ?? savedAccount();
+  const online = connection.link === 'open' && connection.account !== null;
   const error = useFlash(connection.error)?.code;
   const bonus = useFlash(connection.bonus);
   const [draft, setDraft] = useState<string | null>(null);
   const [linking, setLinking] = useState<LoginProvider | null>(null);
 
-  useEffect(() => {
-    if (connection.signedOut) onSignedOut();
-  }, [connection.signedOut, onSignedOut]);
-
   const shownName = draft ?? account?.name ?? '';
   const newName = shownName.trim();
-  const canRename = account !== null && newName !== '' && newName !== account.name;
+  const canRename = online && account !== null && newName !== '' && newName !== account.name;
   const rename = (event: FormEvent) => {
     event.preventDefault();
     if (!canRename) return;
@@ -41,9 +41,10 @@ export function ProfileScreen({ onBack, onSignedOut }: ProfileScreenProps) {
       <div className="profile">
         <h1>{m.profile.title}</h1>
         <div className="profile-card">
-          {!account ? (
+          {!online && (
             <p className="profile-note">{connection.link === 'lost' ? m.online.lost : m.online.connecting}</p>
-          ) : (
+          )}
+          {account && (
             <>
               <form className="profile-name" onSubmit={rename}>
                 <label htmlFor="profile-name">{m.profile.name}</label>
@@ -69,11 +70,19 @@ export function ProfileScreen({ onBack, onSignedOut }: ProfileScreenProps) {
                     <div key={provider} className="profile-linked">
                       ✓ {format(m.profile.linked, label)}
                     </div>
+                  ) : provider === 'google' && googleAvailable ? (
+                    <GoogleButton
+                      key={provider}
+                      label={format(m.profile.link, label)}
+                      className="btn-dark"
+                      disabled={!online}
+                      onCredential={(credential) => send({ t: 'login', provider, credential })}
+                    />
                   ) : (
                     <button
                       key={provider}
                       className="btn-dark"
-                      disabled={!connection.testLogin}
+                      disabled={!online || !connection.testLogin}
                       onClick={() => setLinking(provider)}
                     >
                       {format(m.profile.link, label)}
@@ -81,8 +90,10 @@ export function ProfileScreen({ onBack, onSignedOut }: ProfileScreenProps) {
                   );
                 })}
               </div>
-              {!connection.testLogin && <p className="profile-note">{m.login.soon}</p>}
-              <button className="btn-dark" onClick={() => send({ t: 'logout' })}>
+              {online && !connection.testLogin && !account.logins.includes('telegram') && (
+                <p className="profile-note">{m.login.soon}</p>
+              )}
+              <button className="btn-dark" disabled={!online} onClick={() => send({ t: 'logout' })}>
                 {m.profile.logout}
               </button>
             </>

@@ -1806,6 +1806,30 @@ button:disabled {
   opacity: 0.75;
 }
 
+/* Вход через Google: кнопка в стиле игры, логотип Google — на белом круге, как велит Google. */
+.google-login {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em;
+}
+
+.google-logo {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 1.7em;
+  height: 1.7em;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.google-logo svg {
+  width: 1.05em;
+  height: 1.05em;
+}
+
 /* Окно выбора тестового аккаунта — как список аккаунтов у Google. */
 .picker-accounts {
   display: flex;

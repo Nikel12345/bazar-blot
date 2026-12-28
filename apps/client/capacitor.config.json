@@ -1,0 +1,5 @@
+{
+  "appId": "ru.statusmonitor.blot",
+  "appName": "Блот",
+  "webDir": "dist-android"
+}

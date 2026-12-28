@@ -12,6 +12,7 @@ import {
 const TOKEN_KEY = 'blot.online.token';
 const NAME_KEY = 'blot.online.name';
 const BALANCE_KEY = 'blot.online.balance';
+const LOGINS_KEY = 'blot.online.logins';
 /** Паузы перед повторными попытками подключиться. */
 const RETRY_DELAYS = [500, 1000, 2000, 4000, 8000];
 /** Сколько секунд видно сообщение об ошибке или бонусе. */
@@ -22,25 +23,32 @@ export function hasProfile(): boolean {
   return localStorage.getItem(TOKEN_KEY) !== null;
 }
 
-/** Имя из профиля, запомненное на устройстве (для главного меню, где нет связи с сервером). */
-export function savedName(): string | null {
-  return localStorage.getItem(NAME_KEY);
-}
-
-/** Фишки на момент последней связи с сервером. */
-export function savedBalance(): number | null {
-  const saved = localStorage.getItem(BALANCE_KEY);
-  return saved === null ? null : Number(saved);
+/**
+ * Профиль на момент последней связи с сервером: меню и экран профиля показывают его сразу,
+ * не дожидаясь подключения. null — на устройстве ещё ничего не запомнено.
+ */
+export function savedAccount(): AccountInfo | null {
+  const name = localStorage.getItem(NAME_KEY);
+  const balance = localStorage.getItem(BALANCE_KEY);
+  if (name === null || balance === null) return null;
+  let logins: AccountInfo['logins'] = [];
+  try {
+    logins = JSON.parse(localStorage.getItem(LOGINS_KEY) ?? '[]') as AccountInfo['logins'];
+  } catch {
+    // испорченная запись — сервис привязки придёт с сервера
+  }
+  return { name, balance: Number(balance), logins };
 }
 
 function saveAccount(account: AccountInfo): void {
   localStorage.setItem(NAME_KEY, account.name);
   localStorage.setItem(BALANCE_KEY, String(account.balance));
+  localStorage.setItem(LOGINS_KEY, JSON.stringify(account.logins));
 }
 
 /** Забыть вход на устройстве: вышли из профиля или сервер не принял токен. */
 export function forgetProfile(): void {
-  for (const key of [TOKEN_KEY, NAME_KEY, BALANCE_KEY]) localStorage.removeItem(key);
+  for (const key of [TOKEN_KEY, NAME_KEY, BALANCE_KEY, LOGINS_KEY]) localStorage.removeItem(key);
 }
 
 /** connecting — подключение, open — на связи, lost — связь пропала и восстанавливается, replaced — вошли в другом месте. */
@@ -62,6 +70,9 @@ export interface Connection {
 }
 
 function serverUrl(): string {
+  // В APK игра открыта с https://localhost — адрес сервера задаёт сборка (.env.android).
+  const fixed: string | undefined = import.meta.env.VITE_SERVER_URL;
+  if (fixed) return fixed;
   const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
   return `${protocol}://${window.location.host}/ws`;
 }
@@ -92,6 +103,15 @@ export function useConnection(clone: CloneRules, { profileOnly = false, onMessag
     const socket = socketRef.current;
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
   }, []);
+
+  // Настройку клона поменяли на связи — бот-партнёр на сервере сразу играет по новой.
+  // Без связи отправлять нечего: при подключении настройка уходит в hello.
+  const sentClone = useRef(clone);
+  useEffect(() => {
+    if (clone === sentClone.current) return;
+    sentClone.current = clone;
+    if (account) send({ t: 'clone', clone: [...clone] });
+  }, [clone, account, send]);
 
   useEffect(() => {
     let stopped = false;
@@ -162,13 +182,17 @@ export function useConnection(clone: CloneRules, { profileOnly = false, onMessag
   return { link, account, signedOut, testLogin, error, bonus, send };
 }
 
-/** Событие от сервера (ошибка, бонус) видно несколько секунд. */
+/**
+ * Событие от сервера (ошибка, бонус) видно несколько секунд с того момента, как пришло:
+ * экран, открытый позже на том же соединении, старое событие заново не показывает.
+ */
 export function useFlash<T extends { at: number }>(event: T | null): T | null {
   const [shown, setShown] = useState<T | null>(null);
   useEffect(() => {
-    if (!event) return;
+    const left = event ? event.at + FLASH_SHOWN - Date.now() : 0;
+    if (left <= 0) return;
     setShown(event);
-    const timer = setTimeout(() => setShown(null), FLASH_SHOWN);
+    const timer = setTimeout(() => setShown(null), left);
     return () => clearTimeout(timer);
   }, [event]);
   return shown;
