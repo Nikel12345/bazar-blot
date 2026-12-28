@@ -26,9 +26,9 @@ export function shadowedBy(rules: CloneRules, n: number): number | undefined {
   return OVERRIDDEN_BY[n]?.find((other) => rules.has(other));
 }
 
-const STORAGE_KEY = 'blot.clone.v2';
-/** Настройки до новой инструкции: в них только старые пункты. */
-const OLD_STORAGE_KEY = 'blot.clone.v1';
+const STORAGE_KEY = 'blot.clone.v3';
+/** Прежние настройки. В v2 на сайте новые пункты (с 43-го) были под другими номерами, в v1 их не было. */
+const OLD_STORAGE_KEYS = ['blot.clone.v2', 'blot.clone.v1'];
 
 function savedNumbers(key: string): number[] | null {
   const raw = localStorage.getItem(key);
@@ -36,13 +36,18 @@ function savedNumbers(key: string): number[] | null {
   return Array.isArray(saved) ? saved.filter((n): n is number => typeof n === 'number') : null;
 }
 
-function loadRules(): CloneRules {
+export function loadRules(): CloneRules {
   try {
     const saved = savedNumbers(STORAGE_KEY);
     if (saved) return rulesFrom(saved);
-    // Старый выбор игрока сохраняем, новые пункты включены.
-    const old = savedNumbers(OLD_STORAGE_KEY);
-    if (old) return rulesFrom([...old, ...[...DEFAULT_RULES].filter((n) => n >= FIRST_NEW_RULE)]);
+    // Выбор по старым пунктам сохраняем, новые включены.
+    const old = OLD_STORAGE_KEYS.map(savedNumbers).find((numbers) => numbers !== null);
+    if (old) {
+      return rulesFrom([
+        ...old.filter((n) => n < FIRST_NEW_RULE),
+        ...[...DEFAULT_RULES].filter((n) => n >= FIRST_NEW_RULE),
+      ]);
+    }
   } catch {
     // повреждённые настройки — берём по умолчанию
   }
