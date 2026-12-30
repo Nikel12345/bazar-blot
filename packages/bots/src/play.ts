@@ -64,13 +64,69 @@ export function chooseCard(view: PlayerView, rules: CloneRules): Card | null {
   if (legal.length <= 1) return legal[0] ?? null;
   const k = buildKnowledge(view);
   const ctx: Ctx = { k, rules, legal, order: teamOrder(k) };
-  const leading = k.trick.length === 0;
-  // Сначала пункты настройки клона, затем точный расчёт конца раздачи, затем общие правила игры.
-  const card =
-    (leading ? leadConvention(ctx) : followConvention(ctx)) ??
-    (k.hand.length <= ENDGAME_CARDS && !k.capot ? endgameCard(k, legal) : null) ??
-    (leading ? chooseLead(ctx) : chooseFollow(ctx));
+  const card = k.trick.length === 0 ? leadCard(ctx) : followCard(ctx);
   return legal.find((c) => sameCard(c, card)) ?? legal[0];
+}
+
+// Сначала пункты настройки клона, затем точный расчёт конца раздачи, затем общие правила игры.
+
+function leadCard(ctx: Ctx): Card {
+  const { k, legal } = ctx;
+  const card = leadConvention(ctx) ?? exactCard(k, legal) ?? chooseLead(ctx);
+  const banned = bannedLeads(ctx);
+  if (!banned.some((c) => sameCard(c, card))) return card;
+  // Запрет важнее расчёта: выбираем заново из остальных карт.
+  const allowed = legal.filter((c) => !banned.includes(c));
+  const rest: Ctx = { ...ctx, k: { ...k, hand: allowed }, legal: allowed };
+  return leadConvention(rest) ?? exactCard(k, allowed) ?? chooseLead(rest);
+}
+
+function followCard(ctx: Ctx): Card {
+  const legal = withoutTenDiscards(ctx);
+  return followConvention(ctx) ?? exactCard(ctx.k, legal) ?? chooseFollow({ ...ctx, legal });
+}
+
+function exactCard(k: Knowledge, legal: Card[]): Card | null {
+  return k.hand.length <= ENDGAME_CARDS && !k.capot ? endgameCard(k, legal) : null;
+}
+
+/**
+ * Карты, с которых ходить нельзя, пока есть другие: 60 — масть, которую партнёр сбросил на мой козырь или мою масть;
+ * 59 — голый туз, если я заказал от 9 без поддержки. В капуте запретов нет: там нужна каждая взятка.
+ */
+function bannedLeads(ctx: Ctx): Card[] {
+  const { k, legal, order } = ctx;
+  if (!k.declarers || k.capot) return [];
+  const start = initialHand(k);
+  const invited = partnerAceSignals(k);
+  const side = legal.filter((c) => !isTrump(c, k.strain) && !invited.includes(c.suit));
+
+  // Длинную масть без козыря забираем целиком (57), даже если партнёр её сбросил.
+  const refused = on(ctx, 60)
+    ? partnerRefusedSuits(k).filter((s) => k.trump || !(on(ctx, 57) && isLongSuit(start, s)))
+    : [];
+  let banned = side.filter((c) => refused.includes(c.suit));
+
+  if (on(ctx, 59) && k.trump && order?.owner === k.me && order.level > 8 && order.support === 0) {
+    // Туз в масти, которую показал или заказывал партнёр, наоборот, нужно забрать.
+    const wanted = [...partnerTenSequenceSuits(k), ...partnerSuits(k)];
+    const bareAces = side.filter(
+      (c) => c.rank === 'A' && ofSuit(k.hand, c.suit).length === 1 && !wanted.includes(c.suit) && !banned.includes(c),
+    );
+    // Остались только сброшенная масть и голые тузы — остаётся запрет на сброшенную масть.
+    if (banned.length + bareAces.length < legal.length) banned = [...banned, ...bareAces];
+  }
+  return banned.length < legal.length ? banned : [];
+}
+
+/** 63. Козырь заказал партнёр — десятки других мастей не сносить, пока есть что сбросить кроме них и тузов. */
+function withoutTenDiscards(ctx: Ctx): Card[] {
+  const { k, legal } = ctx;
+  if (!on(ctx, 63) || !k.trump || !k.declarers || k.capot || !partnerOrdered(ctx)) return legal;
+  const led = k.trick[0].card.suit;
+  const discards = legal.filter((c) => c.suit !== led && !isTrump(c, k.strain));
+  if (!discards.some((c) => c.rank !== '10' && c.rank !== 'A')) return legal;
+  return legal.filter((c) => !(discards.includes(c) && c.rank === '10'));
 }
 
 /** Разрешённые карты; пока игрок решает про объявление, считаем их сами — карта всё равно понадобится. */

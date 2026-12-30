@@ -121,8 +121,12 @@ function openOrOvercall(ctx: BidCtx): Offer | null {
   // Открыть торг на `open` или поднять ставку соперника на `raise`.
   const level = (open: number, raise: number) => (top === null ? open : top + raise);
   const offers: Offer[] = [];
+  // Заявки по комбинациям новой инструкции: они важнее старых пунктов, из нескольких берём самую высокую.
+  const combos: Offer[] = [];
 
   for (const suit of SUITS) {
+    // 46, 47. Поднимать масть партнёра не за что (см. supportPartner) — своей комбинацией её тоже не поднимаем.
+    if (partners?.strain === suit && on(ctx, isStrongBid(ctx, partners) ? 47 : 46)) continue;
     const jack = holds(hand, suit, 'J');
     const nine = holds(hand, suit, '9');
     const count = ofSuit(hand, suit).length;
@@ -143,7 +147,9 @@ function openOrOvercall(ctx: BidCtx): Offer | null {
       value = level(8, 1);
     } else if (on(ctx, 2) && terzAce) value = level(8, 1);
     else if (maxValue(ctx, suit) >= level(8, 1)) value = level(8, 1);
-    if (value !== null) offers.push({ strain: suit, value });
+    if (value === null) continue;
+    offers.push({ strain: suit, value });
+    if (highBid || (combo !== null && on(ctx, combo === 8 ? 43 : 44))) combos.push({ strain: suit, value });
   }
 
   const aces = countRank(hand, 'A');
@@ -160,7 +166,14 @@ function openOrOvercall(ctx: BidCtx): Offer | null {
   // 53. Ход мой и на руках туз, десятка и ещё четыре карты масти — А8.
   const sixCards = SUITS.some((s) => isLongSuit(hand, s) && ofSuit(hand, s).length >= 6);
   if (nt === null && on(ctx, 53) && top === null && ctx.view.firstPlayer === ctx.me && sixCards) nt = 8;
-  if (nt !== null) offers.push({ strain: 'NT', value: nt });
+  if (nt !== null) {
+    offers.push({ strain: 'NT', value: nt });
+    if (highBid || on(ctx, aces >= 3 ? 44 : aces === 2 ? 43 : 53)) combos.push({ strain: 'NT', value: nt });
+  }
+  if (combos.length > 0 && (top === null || byCombo)) {
+    const highest = Math.max(...combos.map((o) => bidRank(o.value)));
+    return bestOffer(ctx, combos.filter((o) => bidRank(o.value) === highest && highest <= MAX_BID));
+  }
 
   // Соперник перебил партнёра: поддержать масть партнёра, если в ней у меня валет или девятка.
   if (top !== null && partners && !on(ctx, 46)) {
@@ -219,6 +232,12 @@ function respondToPartner(ctx: BidCtx, high: Bid): Offer | null {
   return evaluationBid(ctx);
 }
 
+/** Партнёр открыл с 9 и выше или поднял ставку на две и больше. */
+function isStrongBid(ctx: BidCtx, partners: Bid): boolean {
+  const before = ctx.history.find((h) => h.bid.seat === ctx.partner && bidRank(h.bid.value) === bidRank(partners.value))!.before;
+  return bidRank(partners.value) - (before ? bidRank(before.value) : 7) >= 2;
+}
+
 /**
  * 46–48. Ответ на заявку партнёра. Ставку поднимаем от последней заявки, даже если её сделал соперник:
  * партнёр 8, соперник 10, у меня девятка и два туза — 13.
@@ -227,9 +246,7 @@ function supportPartner(ctx: BidCtx, partners: Bid): Offer | null {
   const { hand, high } = ctx;
   if (!high || high.value === 'capot') return null;
   const { strain } = partners;
-  const before = ctx.history.find((h) => h.bid.seat === ctx.partner && bidRank(h.bid.value) === bidRank(partners.value))!.before;
-  // Партнёр открыл с 9 и выше или поднял ставку на две и больше.
-  const strong = bidRank(partners.value) - (before ? bidRank(before.value) : 7) >= 2;
+  const strong = isStrongBid(ctx, partners);
   let raise = 0;
   if (strain === 'NT') {
     // 48. На число тузов, а сильную заявку — на число своих верных взяток.
@@ -256,6 +273,11 @@ function kareOffer(ctx: BidCtx): Offer | null {
   const bySize = [...SUITS].sort((a, b) => ofSuit(hand, b).length - ofSuit(hand, a).length);
   const affordable = (strain: Strain | undefined): Offer | null =>
     strain && (!high || value <= maxValue(ctx, strain) + 1) ? { strain, value } : null;
+  // Девятки, короли и дамы: если козырь тянет на 9 или 10, заказ по комбинации (пп. 44, 45).
+  const byLevel = (suit: Suit | undefined): Offer | null => {
+    const combo = suit ? comboValue(ctx, suit) : null;
+    return suit && combo !== null ? { strain: suit, value: combo } : affordable(suit);
+  };
   switch (rank) {
     case 'J': {
       // Каждый круг — новая масть, пока партнёр не выберет подходящую.
@@ -265,10 +287,10 @@ function kareOffer(ctx: BidCtx): Offer | null {
       return affordable(bySize.find((s) => !named.has(s)) ?? bySize[0]);
     }
     case '9':
-      return affordable(bySize.find((s) => ofSuit(hand, s).length >= 3));
+      return byLevel(bySize.find((s) => ofSuit(hand, s).length >= 3));
     case 'K':
     case 'Q':
-      return affordable(
+      return byLevel(
         bySize.find((s) => ofSuit(hand, s).length >= 3 && (holds(hand, s, 'J') || holds(hand, s, '9'))),
       );
     case '10':
@@ -276,6 +298,19 @@ function kareOffer(ctx: BidCtx): Offer | null {
     default:
       return null;
   }
+}
+
+/** 43–45. Заявка, которую комбинация в этой масти даёт против нынешней ставки; null — комбинации нет. */
+function comboValue(ctx: BidCtx, suit: Suit): number | null {
+  const top = ctx.high ? bidRank(ctx.high.value) : null;
+  if (top !== null && top >= 10) {
+    const raise = on(ctx, 45) && top <= 11 ? highOvercall(ctx.hand, suit) : 0;
+    return raise > 0 ? top + raise : null;
+  }
+  const level = openingLevel(ctx.hand, suit);
+  if (level === null || !on(ctx, level === 8 ? 43 : 44)) return null;
+  if (top === null) return level;
+  return on(ctx, 45) ? top + (level === 8 ? 1 : 2) : null;
 }
 
 /** 50. Не торговаться выше предела, который дают комбинации, блот и тузы. */

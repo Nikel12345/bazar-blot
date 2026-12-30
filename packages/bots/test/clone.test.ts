@@ -53,6 +53,18 @@ describe('новая инструкция: торг', () => {
     expect(answer('JH 9H 7H 8H QH 10H 7D 8D', [])).toEqual(bid(10, 'H'));
   });
 
+  it('43, 44: из нескольких комбинаций — самая высокая, и она важнее терза с тузом', () => {
+    expect(answer('JS 7D AS AH AC KS 8S 10D', [])).toEqual(bid(9, 'NT')); // три туза, а не КВ
+    expect(answer('AS KS QS AH 7D 8D 7C 8H', [])).toEqual(bid(8, 'NT')); // два туза, а не Т-К-Д
+    expect(answer('AS KS QS 9H 7D 8D 7C 8H', [])).toEqual(bid(8, 'S')); // без комбинации действует п. 2
+  });
+
+  it('51: каре с К9В — заказ по комбинации', () => {
+    expect(answer('KS JS 9S AS KH KD KC 7D', [])).toEqual(bid(10, 'S'));
+    expect(answer('9S JS 7S 8S 9H 9D 9C 7D', [])).toEqual(bid(9, 'S'));
+    expect(answer('KS JS 9S AS KH KD KC 7D', ['8H'])).toEqual(bid(10, 'S'));
+  });
+
   it('45: на заказ соперника 10 — плюс один или два по комбинации', () => {
     expect(answer('JH QH 7H 8H AS 8S 7D 8D', ['10D'])).toEqual(bid(11, 'H'));
     expect(answer('JH 9H 7H 8H AS 8S 7D 8D', ['10D'])).toEqual(bid(12, 'H'));
@@ -68,6 +80,7 @@ describe('новая инструкция: торг', () => {
   it('47: игрок поднял ставку на две — клон добавляет по числу тузов', () => {
     expect(answer('AH KC 7C 7D 8D 7H 8C 7S', ['8D', '10S', '12D'])).toEqual(bid(13, 'S'));
     expect(answer('QH KC 7C 7D 8D 7H 8C 7S', ['8D', '10S', '12D'])).toEqual(pass);
+    expect(answer('JS 8H 8S 8D KS 10H 7H 7S', ['8D', '10S', '12D'])).toEqual(pass); // КВ в масти игрока, тузов нет
   });
 
   it('48: игрок без козыря — на число тузов, на А9 — на число своих взяток', () => {
@@ -149,6 +162,54 @@ describe('новая инструкция: первый ход', () => {
     const theirs = (hand: string) => forcedContract(table(hand), 3, 1, 'H');
     expect(lead(theirs('7H 8H 7S KS 8D QD 7C KC'))).toBe('7H');
     expect(lead(theirs('7H 8H 7S KS 8D QD KD 7C'))).toBe('7C');
+  });
+});
+
+describe('новая инструкция: запреты до конца раздачи', () => {
+  /** Доигрывает раздачи клонами и отдаёт каждый их ход. */
+  const eachPlay = (n: number, look: (view: ReturnType<typeof getPlayerView>, card: Card) => void) => {
+    const rng = createRng(31);
+    for (let i = 0; i < n; i++) {
+      let deal = forcedContract(randomHands(rng), (i % 4) as Seat, 0, (['S', 'H', 'D', 'C'] as const)[i % 4], 9);
+      while (deal.phase === 'playing') {
+        const seat = deal.turn!;
+        const view = getPlayerView(deal, seat);
+        const action = chooseAction(view, DEFAULT_RULES)!;
+        if (action.type === 'play') look(view, action.card);
+        deal = applyAction(deal, action);
+      }
+    }
+  };
+
+  it('59, 60, 63: голый туз, сброшенная масть, десятки', { timeout: 60_000 }, () => {
+    let checked = 0;
+    eachPlay(60, (view, card) => {
+      const trump = view.contract!.strain;
+      const trick = view.tricks.at(-1)!.cards;
+      const plain = view.hand.filter((c) => c.suit !== trump);
+      if (view.seat === 2 && trick.length > 0 && trick[0].card.suit !== card.suit && card.suit !== trump) {
+        // Обратная масть к тузу на первый козырь — единственный случай, когда десятка может уйти.
+        const firstTrump = trick[0].card.suit === trump && view.tricks.slice(0, -1).every((t) => t.cards[0].card.suit !== trump);
+        if (!firstTrump && plain.some((c) => c.rank !== '10' && c.rank !== 'A')) {
+          checked++;
+          expect(card.rank).not.toBe('10');
+        }
+      }
+      if (view.seat !== 0 || trick.length > 0 || (view.shownCombos ?? []).some((s) => s.seat === 2)) return;
+      const discard = view.tricks
+        .filter((t) => t.leader === 0 && t.cards[0]?.card.suit === trump)
+        .map((t) => t.cards.find((p) => p.seat === 2)!.card)
+        .find((c) => c.suit !== trump);
+      if (discard && discard.rank !== 'A' && view.hand.some((c) => c.suit !== discard.suit)) {
+        checked++;
+        expect(card.suit).not.toBe(discard.suit);
+      } else if (!discard && card.rank === 'A' && card.suit !== trump) {
+        checked++;
+        const bare = (c: Card) => c.rank === 'A' && c.suit !== trump && view.hand.filter((h) => h.suit === c.suit).length === 1;
+        expect(bare(card) && view.hand.some((c) => !bare(c))).toBe(false);
+      }
+    });
+    expect(checked).toBeGreaterThan(30);
   });
 });
 
