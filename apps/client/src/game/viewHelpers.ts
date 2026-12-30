@@ -2,8 +2,9 @@ import {
   LAST_TRICK_POINTS,
   TRICKS_PER_DEAL,
   cardPoints,
-  cardPower,
+  naturalIndex,
   teamOf,
+  type BidValue,
   type Call,
   type Card,
   type PlayerView,
@@ -35,13 +36,12 @@ export function lastCallOf(calls: readonly Call[], seat: Seat): Call | null {
   return null;
 }
 
-/** Порядок мастей в руке чередует цвета: ♠ ♦ ♣ ♥; внутри масти — от младшей к старшей. */
+/** Порядок мастей в руке чередует цвета: ♠ ♦ ♣ ♥; внутри масти 7-8-9-10-В-Д-К-Т, и в козырной тоже. */
 const SUIT_ORDER: Suit[] = ['S', 'D', 'C', 'H'];
 
-export function sortHand(hand: readonly Card[], strain: Strain | null): Card[] {
-  const s = strain ?? 'NT';
+export function sortHand(hand: readonly Card[]): Card[] {
   return [...hand].sort(
-    (a, b) => SUIT_ORDER.indexOf(a.suit) - SUIT_ORDER.indexOf(b.suit) || cardPower(a, s) - cardPower(b, s),
+    (a, b) => SUIT_ORDER.indexOf(a.suit) - SUIT_ORDER.indexOf(b.suit) || naturalIndex(a.rank) - naturalIndex(b.rank),
   );
 }
 
@@ -78,6 +78,8 @@ export function dealPoints(view: PlayerView, hold: TrickHold | null): [number, n
 export interface Bubble {
   text: string;
   tone: 'normal' | 'alert' | 'muted';
+  /** Заявка: масть и число рисуются крупнее, масть — своим цветом. */
+  bid?: { value: BidValue; strain: Strain };
 }
 
 /** Реплика игрока над его местом: заявка в торге, объявление комбинации, блот. */
@@ -91,8 +93,9 @@ export function seatBubble(
   if (view.phase === 'bidding') {
     const call = lastCallOf(view.bidding.calls, seat);
     if (!call) return null;
-    const tone = call.type === 'pass' ? 'muted' : call.type === 'bid' ? 'normal' : 'alert';
-    return { text: callLabel(m, call), tone };
+    const text = callLabel(m, call);
+    if (call.type === 'bid') return { text, tone: 'normal', bid: call };
+    return { text, tone: call.type === 'pass' ? 'muted' : 'alert' };
   }
   const played = trick?.cards.find((p) => p.seat === seat);
   if (played?.announce) return { text: m.announce[played.announce], tone: 'alert' };

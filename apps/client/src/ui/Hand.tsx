@@ -18,7 +18,7 @@ interface HandProps {
 export function Hand({ view, hold, act }: HandProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const pointerType = useRef<string>('mouse');
-  const cards = sortHand(view.hand, view.contract?.strain ?? null);
+  const cards = sortHand(view.hand);
   const myTurn = view.phase === 'playing' && view.turn === HUMAN && !hold;
   const deciding = myTurn && view.legalActions.some((a) => a.type === 'declare');
   const canPlay = myTurn && !deciding;

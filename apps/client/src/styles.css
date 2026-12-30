@@ -442,6 +442,17 @@ button:disabled {
   animation: pop 0.18s ease-out;
 }
 
+.bubble-bid {
+  display: block;
+  margin: 0 -0.15em;
+  font-size: 1.2em;
+  line-height: 1.2;
+}
+
+.bubble-bid .mark-strain:not(.red) {
+  color: #000;
+}
+
 .bubble::after {
   content: '';
   position: absolute;
@@ -909,6 +920,11 @@ button:disabled {
 
 .bid-step {
   font-size: 1.3em;
+}
+
+/* По высоте строки, вровень с − и +. */
+.bid-capot {
+  height: auto;
 }
 
 .bid-value {
@@ -2042,6 +2058,19 @@ button:disabled {
   font-size: 15px;
 }
 
+/* ---------- Низкий экран боком: панель торга чуть ниже ростом, чтобы не задевать табличку партнёра ---------- */
+
+@container app (orientation: landscape) and (max-height: 350px) {
+  .bid-panel {
+    gap: 0.45em;
+    padding: 0.5em 0.7em;
+  }
+
+  .strain {
+    aspect-ratio: 4 / 3;
+  }
+}
+
 /* ---------- Портретная раскладка (телефон вертикально) ---------- */
 
 @container app (orientation: portrait) {
@@ -2053,7 +2082,8 @@ button:disabled {
     --ui: clamp(11px, min(3.3cqw, 2cqh), 15px);
 
     --top-y: calc(var(--avatar) / 2 + 1.5cqh);
-    --side-x: 7%;
+    /* Половина самой широкой таблички соперника и отступ: табличка по центру аватара и не выходит за край. */
+    --side-x: calc(var(--ui) * 2.7 + 5px);
     --side-y: 44%;
     /* Вы — у нижнего края стола, сразу над рукой. */
     --rail-bottom: calc(var(--card-w) * 1.1 + var(--avatar) / 2 + 2.2cqh);
@@ -2072,18 +2102,14 @@ button:disabled {
     translate: 0 -50%;
   }
 
-  /* У соперников по бокам табличка растёт внутрь стола, иначе выходит за край экрана. */
-  .seat.left .plate {
-    translate: calc(var(--avatar) / -2) 0;
-  }
-
+  .seat.left .plate,
   .seat.right .plate {
-    translate: calc(-100% + var(--avatar) / 2) 0;
+    padding-inline: 0.5em;
   }
 
   .seat.left .plate-name,
   .seat.right .plate-name {
-    max-width: 5.5em;
+    max-width: 4.7em;
   }
 
   /* Справа от партнёра — табло счёта. */
@@ -2103,6 +2129,17 @@ button:disabled {
   .seat.bottom .first-badge {
     left: auto;
     right: calc(100% + 4px);
+  }
+
+  /* У соперников «1» заходит на край аватара, иначе на узком экране прячется под панель торга. */
+  .seat.left .first-badge {
+    left: calc(100% - 4px);
+    bottom: 8px;
+  }
+
+  .seat.right .first-badge {
+    right: calc(100% - 4px);
+    bottom: 8px;
   }
 
   /* Значок заказа — под табличкой (у вас над ней: ниже карты), реплика — слева от аватара, где не мешают карты. */
@@ -2146,8 +2183,41 @@ button:disabled {
     translate: -50% 0;
   }
 
+  /* Панель торга уже, а фразы соперников у края экрана: иначе она их закрывает. Высота кнопок прежняя. */
   .bid-panel:not(.only-contra) {
-    width: min(21em, 72cqw);
+    width: min(21em, 57cqw);
+  }
+
+  .strain {
+    width: 100%;
+    height: 2em;
+    aspect-ratio: auto;
+  }
+
+  .strain.nt {
+    height: 2.21em;
+  }
+
+  .seat.left .bubble,
+  .seat.right .bubble {
+    padding-inline: 0.65em;
+    font-size: 1em;
+  }
+
+  .seat.left .bubble {
+    left: calc(2px - var(--side-x));
+  }
+
+  .seat.right .bubble {
+    right: calc(2px - var(--side-x));
+  }
+
+  .seat.left .bubble::after {
+    left: calc(var(--side-x) - 7px);
+  }
+
+  .seat.right .bubble::after {
+    right: calc(var(--side-x) - 7px);
   }
 
   .reveal.top {

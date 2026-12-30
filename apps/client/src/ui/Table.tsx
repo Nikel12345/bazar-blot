@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from 'react';
 import { cardId, type Card, type Contract, type PlayerView, type Seat, type Trick } from '@blot/engine';
 import { TURN_TIME } from '@blot/protocol';
-import { strainLabel } from '../game/labels';
+import { bidValueLabel, isRed, strainLabel } from '../game/labels';
 import { HUMAN, type TrickHold } from '../game/game';
 import { POSITION, seatBubble } from '../game/viewHelpers';
 import { format } from '../i18n/format';
@@ -103,7 +103,16 @@ export function SeatPanel({ view, seat, name, offline, turnDeadline, trick, tric
       )}
       {bubble && (
         <div key={bubble.text} className={`bubble ${bubble.tone}`}>
-          {bubble.text}
+          {bubble.bid ? (
+            <span className="bubble-bid">
+              <span className={`mark-strain ${bubble.bid.strain !== 'NT' && isRed(bubble.bid.strain) ? 'red' : ''}`}>
+                {strainLabel(m, bubble.bid.strain)}
+              </span>{' '}
+              {bidValueLabel(m, bubble.bid.value)}
+            </span>
+          ) : (
+            bubble.text
+          )}
         </div>
       )}
     </div>
