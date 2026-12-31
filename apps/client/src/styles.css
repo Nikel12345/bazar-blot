@@ -2204,20 +2204,23 @@ button:disabled {
     font-size: 1em;
   }
 
+  /* Облачко по центру аватара, длинное упирается в край экрана; хвостик всегда под центром аватара. */
   .seat.left .bubble {
-    left: calc(2px - var(--side-x));
+    left: 0;
+    translate: max(-50%, 2px - var(--side-x)) 0;
   }
 
   .seat.right .bubble {
-    right: calc(2px - var(--side-x));
+    right: 0;
+    translate: min(50%, var(--side-x) - 2px) 0;
   }
 
   .seat.left .bubble::after {
-    left: calc(var(--side-x) - 7px);
+    left: calc(min(50%, var(--side-x) - 3px) - 4.5px);
   }
 
   .seat.right .bubble::after {
-    right: calc(var(--side-x) - 7px);
+    right: calc(min(50%, var(--side-x) - 3px) - 4.5px);
   }
 
   .reveal.top {
