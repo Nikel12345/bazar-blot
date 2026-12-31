@@ -2121,10 +2121,6 @@ button:disabled {
     width: min(21em, 56cqw);
   }
 
-  .seat.top .bubble {
-    top: calc(var(--avatar) * 0.35);
-  }
-
   .seat.top .first-badge,
   .seat.bottom .first-badge {
     left: auto;
